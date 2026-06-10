@@ -8,7 +8,7 @@ from datetime import time
 
 from django.core.management.base import BaseCommand
 
-from core.models import Goal, Person, PrepRule, RecurringEvent
+from core.models import Goal, Label, Person, PrepRule, RecurringEvent
 
 
 PEOPLE = [
@@ -148,6 +148,16 @@ GOALS = [
 ]
 
 
+LABELS = [
+    {'name': 'force', 'description': 'Unplanned forced work — incidents, urgent fixes', 'color': 'red'},
+    {'name': 'klo',   'description': 'Keep the lights on — operational maintenance',     'color': 'yellow'},
+    {'name': 'learning', 'description': 'Skill / exploration / R&D',                     'color': 'blue'},
+    {'name': 'biz',   'description': 'Business / non-technical work',                    'color': 'magenta'},
+    {'name': 'infra', 'description': 'Infrastructure / DevOps work',                     'color': 'cyan'},
+    {'name': 'review', 'description': 'Code review or design review for others',         'color': 'green'},
+]
+
+
 class Command(BaseCommand):
     help = 'Seed Bahram\'s khadang with people, recurring events, and reputation goal.'
 
@@ -180,6 +190,12 @@ class Command(BaseCommand):
                 defaults=spec,
             )
             self.stdout.write(self._tag(created, f"Goal:   {obj.title}"))
+
+        for spec in LABELS:
+            obj, created = Label.objects.get_or_create(
+                name=spec['name'], defaults=spec,
+            )
+            self.stdout.write(self._tag(created, f"Label:  {obj.name}"))
 
         self.stdout.write(self.style.SUCCESS('seed complete'))
 

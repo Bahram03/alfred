@@ -43,9 +43,13 @@ from core.models import (  # noqa: E402
     Delegation,
     EventOccurrence,
     Goal,
+    Label,
+    Milestone,
     Note,
     Person,
     PrepItem,
+    Project,
+    PrepRule,
     RecurringEvent,
     ReviewRequest,
     Task,
@@ -106,6 +110,44 @@ def _find_person(query: str) -> Person:
     )
 
 
+def _find_project(query: str) -> Project:
+    q = query.strip()
+    if q.isdigit():
+        return Project.objects.get(pk=int(q))
+    by_code = Project.objects.filter(code__iexact=q).first()
+    if by_code:
+        return by_code
+    matches = Project.objects.filter(name__icontains=q)
+    if matches.count() == 1:
+        return matches.first()
+    if matches.count() == 0:
+        raise typer.BadParameter(f"No project matches '{q}'. Use `khadang projects` to list.")
+    raise typer.BadParameter(
+        f"Ambiguous: '{q}' matches {[m.code for m in matches]}."
+    )
+
+
+def _find_milestone(query: str) -> Milestone:
+    q = query.strip()
+    if q.isdigit():
+        return Milestone.objects.get(pk=int(q))
+    if '/' in q:
+        code, seq = q.split('/', 1)
+        return Milestone.objects.get(project__code__iexact=code.strip(), sequence=int(seq))
+    raise typer.BadParameter(
+        f"Milestone '{q}' not understood. Use numeric id or '<project-code>/<sequence>'."
+    )
+
+
+def _resolve_labels(names: list[str]) -> list[Label]:
+    out = []
+    for n in names:
+        slug = n.strip().lower().replace(' ', '-')
+        label, _ = Label.objects.get_or_create(name=slug)
+        out.append(label)
+    return out
+
+
 @app.callback(invoke_without_command=True)
 def main(ctx: typer.Context):
     if ctx.invoked_subcommand is None:
@@ -157,6 +199,8 @@ def add_task(
     today: bool = typer.Option(False, '--today', help="Schedule for today"),
     when: str | None = typer.Option(None, '--when', help="Date to schedule"),
     commitment: int | None = typer.Option(None, '--for-commitment'),
+    milestone: str | None = typer.Option(None, '--milestone', help="Milestone id or <code>/<seq>"),
+    label: list[str] = typer.Option([], '--label', help="Add label (repeatable). Creates if missing."),
     details: str = typer.Option('', '--details'),
 ):
     """Add a task."""
@@ -176,8 +220,12 @@ def add_task(
         details=details,
         status='today' if today else 'backlog',
         related_commitment_id=commitment,
+        milestone=_find_milestone(milestone) if milestone else None,
     )
-    console.print(f"[green]task #{t.id} added:[/green] {t.title}")
+    if label:
+        t.labels.set(_resolve_labels(label))
+    suffix = f" [{', '.join(label)}]" if label else ""
+    console.print(f"[green]task #{t.id} added:[/green] {t.title}{suffix}")
 
 
 @app.command()
@@ -232,6 +280,7 @@ def commit(
     stakes: str = typer.Option('', '--stakes'),
     source: str = typer.Option('', '--source'),
     details: str = typer.Option('', '--details'),
+    milestone: str | None = typer.Option(None, '--milestone'),
 ):
     """Record a commitment you made to someone."""
     person = _find_person(to)
@@ -242,6 +291,7 @@ def commit(
         stakes=stakes,
         source=source,
         details=details,
+        milestone=_find_milestone(milestone) if milestone else None,
     )
     console.print(f"[green]commitment #{c.id} -> {person.name}:[/green] {c.title}")
 
@@ -277,6 +327,7 @@ def delegate(
     by: str | None = typer.Option(None, '--by'),
     check_every: int = typer.Option(2, '--check-every', help="days between check-ins"),
     for_commitment: int | None = typer.Option(None, '--for-commitment'),
+    milestone: str | None = typer.Option(None, '--milestone'),
     details: str = typer.Option('', '--details'),
 ):
     """Delegate work to someone."""
@@ -288,6 +339,7 @@ def delegate(
         check_in_every_days=check_every,
         related_commitment_id=for_commitment,
         details=details,
+        milestone=_find_milestone(milestone) if milestone else None,
     )
     console.print(f"[green]delegated #{d.id} -> {person.name}:[/green] {d.title}")
 
@@ -434,6 +486,725 @@ def goals():
 def goal_add(title: str, horizon: str = typer.Option('quarter'), body: str = typer.Option('')):
     g = Goal.objects.create(title=title, horizon=horizon, body=body)
     console.print(f"[green]goal #{g.id} added[/green]")
+
+
+@app.command(name="goal-edit")
+def goal_edit(
+    goal_id: int,
+    title: str | None = typer.Option(None, '--title'),
+    body: str | None = typer.Option(None, '--body'),
+    horizon: str | None = typer.Option(None, '--horizon'),
+    archive: bool = typer.Option(False, '--archive'),
+):
+    g = Goal.objects.get(pk=goal_id)
+    if title is not None: g.title = title
+    if body is not None: g.body = body
+    if horizon is not None: g.horizon = horizon
+    if archive: g.is_active = False
+    g.save()
+    console.print(f"[green]goal #{g.id} updated[/green]")
+
+
+@app.command(name="project-add")
+def project_add(
+    name: str = typer.Argument(...),
+    code: str = typer.Option(..., '--code', help="Short slug"),
+    lead: str = typer.Option(..., '--lead', help="Tech lead name (weekly sync target)"),
+    owner: str | None = typer.Option(None, '--owner', help="Defaults to Bahram"),
+    target: str | None = typer.Option(None, '--target', help="Target finish date"),
+    started: str | None = typer.Option(None, '--started'),
+    desc: str = typer.Option('', '--desc'),
+):
+    """Start a new project (Tabdeal-style: E2E ownership, weekly syncs)."""
+    lead_p = _find_person(lead)
+    owner_p = _find_person(owner) if owner else Person.objects.get(is_self=True)
+    p = Project.objects.create(
+        name=name, code=code, description=desc,
+        owner=owner_p, tech_lead=lead_p,
+        target_finish_at=_parse_date(target),
+        started_at=_parse_date(started) or timezone.localdate(),
+    )
+    console.print(
+        f"[green]project[/green] {p.code} — {p.name} "
+        f"[dim](owner: {owner_p.name}, lead: {lead_p.name})[/dim]"
+    )
+
+
+@app.command(name="projects")
+def projects_list(status: str = typer.Option('open', help="open|active|all|done")):
+    qs = Project.objects.select_related('owner', 'tech_lead')
+    if status == 'open':
+        qs = qs.filter(status__in=['active', 'paused'])
+    elif status == 'active':
+        qs = qs.filter(status='active')
+    elif status == 'done':
+        qs = qs.filter(status='done')
+    table = Table(title=f"Projects ({status})")
+    for col in ("Code", "Name", "Owner", "Lead", "Status", "Target", "Progress"):
+        table.add_column(col)
+    for p in qs:
+        done, total = p.progress()
+        table.add_row(
+            p.code, p.name, p.owner.name, p.tech_lead.name, p.status,
+            p.target_finish_at.isoformat() if p.target_finish_at else '',
+            f"{done}/{total}" if total else '—',
+        )
+    console.print(table)
+
+
+@app.command(name="project-edit")
+def project_edit(
+    code: str,
+    name: str | None = typer.Option(None, '--name'),
+    new_code: str | None = typer.Option(None, '--code'),
+    lead: str | None = typer.Option(None, '--lead'),
+    owner: str | None = typer.Option(None, '--owner'),
+    status: str | None = typer.Option(None, '--status'),
+    target: str | None = typer.Option(None, '--target'),
+    desc: str | None = typer.Option(None, '--desc'),
+):
+    p = _find_project(code)
+    if name is not None: p.name = name
+    if new_code is not None: p.code = new_code
+    if lead is not None: p.tech_lead = _find_person(lead)
+    if owner is not None: p.owner = _find_person(owner)
+    if status is not None: p.status = status
+    if target is not None: p.target_finish_at = _parse_date(target)
+    if desc is not None: p.description = desc
+    p.save()
+    console.print(f"[green]project[/green] {p.code} updated")
+
+
+@app.command(name="project-done")
+def project_done(code: str):
+    p = _find_project(code)
+    p.status = 'done'
+    p.finished_at = timezone.localdate()
+    p.save()
+    console.print(f"[green]✓ project done:[/green] {p.code} — {p.name}")
+
+
+@app.command(name="milestone-add")
+def milestone_add(
+    project: str = typer.Argument(..., help="Project code or id"),
+    name: str = typer.Argument(...),
+    target: str | None = typer.Option(None, '--target'),
+    seq: int | None = typer.Option(None, '--seq'),
+    desc: str = typer.Option('', '--desc'),
+):
+    p = _find_project(project)
+    if seq is None:
+        seq = (p.milestones.order_by('-sequence').values_list('sequence', flat=True).first() or 0) + 1
+    m = Milestone.objects.create(
+        project=p, name=name, description=desc, sequence=seq,
+        target_at=_parse_date(target),
+    )
+    console.print(
+        f"[green]milestone[/green] {p.code}/{m.sequence}: {m.name} "
+        f"[dim](target: {m.target_at})[/dim]"
+    )
+
+
+@app.command(name="milestones")
+def milestones_list(
+    project: str | None = typer.Option(None, '--project'),
+    open_only: bool = typer.Option(True, '--open/--all'),
+):
+    qs = Milestone.objects.select_related('project')
+    if project:
+        qs = qs.filter(project=_find_project(project))
+    if open_only:
+        qs = qs.exclude(status__in=['done', 'dropped'])
+    table = Table(title="Milestones")
+    for col in ("Ref", "Name", "Target", "Status", "Tasks"):
+        table.add_column(col)
+    for m in qs:
+        task_done = m.tasks.filter(status='done').count()
+        task_total = m.tasks.count()
+        table.add_row(
+            f"{m.project.code}/{m.sequence}",
+            m.name,
+            m.target_at.isoformat() if m.target_at else '',
+            m.status,
+            f"{task_done}/{task_total}" if task_total else '—',
+        )
+    console.print(table)
+
+
+@app.command(name="milestone-edit")
+def milestone_edit(
+    ref: str,
+    name: str | None = typer.Option(None, '--name'),
+    target: str | None = typer.Option(None, '--target'),
+    status: str | None = typer.Option(None, '--status'),
+    seq: int | None = typer.Option(None, '--seq'),
+    desc: str | None = typer.Option(None, '--desc'),
+):
+    m = _find_milestone(ref)
+    if name is not None: m.name = name
+    if target is not None: m.target_at = _parse_date(target)
+    if status is not None: m.status = status
+    if seq is not None: m.sequence = seq
+    if desc is not None: m.description = desc
+    m.save()
+    console.print(f"[green]milestone[/green] {m.project.code}/{m.sequence} updated")
+
+
+@app.command(name="milestone-done")
+def milestone_done(ref: str):
+    m = _find_milestone(ref)
+    m.status = 'done'
+    m.completed_at = timezone.localdate()
+    m.save()
+    console.print(f"[green]✓ milestone done:[/green] {m.project.code}/{m.sequence}: {m.name}")
+
+
+@app.command(name="label-add")
+def label_add(
+    name: str,
+    desc: str = typer.Option('', '--desc'),
+    color: str = typer.Option('cyan', '--color'),
+):
+    slug = name.strip().lower().replace(' ', '-')
+    label, created = Label.objects.get_or_create(
+        name=slug, defaults={'description': desc, 'color': color},
+    )
+    if not created and (desc or color != 'cyan'):
+        label.description = desc or label.description
+        label.color = color
+        label.save()
+    console.print(
+        f"[green]label[/green] {label.name} "
+        f"[dim]({'created' if created else 'updated'})[/dim]"
+    )
+
+
+@app.command(name="labels")
+def labels_list():
+    table = Table(title="Labels")
+    table.add_column("Name"); table.add_column("Description"); table.add_column("Tasks")
+    for l in Label.objects.all():
+        table.add_row(l.name, l.description, str(l.tasks.count()))
+    console.print(table)
+
+
+@app.command(name="task-edit")
+def task_edit(
+    task_id: int,
+    title: str | None = typer.Option(None, '--title'),
+    kind: str | None = typer.Option(None, '--kind'),
+    priority: str | None = typer.Option(None, '--priority'),
+    estimate: int | None = typer.Option(None, '--est'),
+    status: str | None = typer.Option(None, '--status'),
+    when: str | None = typer.Option(None, '--when'),
+    due: str | None = typer.Option(None, '--due'),
+    milestone: str | None = typer.Option(None, '--milestone'),
+    details: str | None = typer.Option(None, '--details'),
+    add_label: list[str] = typer.Option([], '--add-label'),
+    remove_label: list[str] = typer.Option([], '--remove-label'),
+):
+    t = Task.objects.get(pk=task_id)
+    if title is not None: t.title = title
+    if kind is not None: t.kind = kind
+    if priority is not None: t.priority = priority
+    if estimate is not None: t.estimated_minutes = estimate
+    if status is not None: t.status = status
+    if when is not None: t.scheduled_for = _parse_date(when)
+    if due is not None: t.due_at = _parse_when(due)
+    if milestone is not None:
+        t.milestone = _find_milestone(milestone) if milestone else None
+    if details is not None: t.details = details
+    t.save()
+    if add_label:
+        for l in _resolve_labels(add_label):
+            t.labels.add(l)
+    if remove_label:
+        for l in _resolve_labels(remove_label):
+            t.labels.remove(l)
+    console.print(f"[green]task #{t.id} updated[/green]")
+
+
+@app.command(name="commitment-edit")
+def commitment_edit(
+    commitment_id: int,
+    title: str | None = typer.Option(None, '--title'),
+    by: str | None = typer.Option(None, '--by'),
+    stakes: str | None = typer.Option(None, '--stakes'),
+    source: str | None = typer.Option(None, '--source'),
+    milestone: str | None = typer.Option(None, '--milestone'),
+    details: str | None = typer.Option(None, '--details'),
+):
+    c = Commitment.objects.get(pk=commitment_id)
+    if title is not None: c.title = title
+    if by is not None: c.due_at = _parse_when(by)
+    if stakes is not None: c.stakes = stakes
+    if source is not None: c.source = source
+    if milestone is not None:
+        c.milestone = _find_milestone(milestone) if milestone else None
+    if details is not None: c.details = details
+    c.save()
+    console.print(f"[green]commitment #{c.id} updated[/green]")
+
+
+@app.command(name="commitment-renegotiate")
+def commitment_renegotiate(
+    commitment_id: int,
+    new_by: str = typer.Option(..., '--new-by'),
+    notes: str = typer.Option('', '--notes'),
+):
+    """Visibly slip a commitment — set status=renegotiated, log note. Use BEFORE the slip."""
+    c = Commitment.objects.get(pk=commitment_id)
+    old_due = c.due_at
+    c.due_at = _parse_when(new_by)
+    c.status = 'renegotiated'
+    c.save()
+    Note.objects.create(
+        title=f"Renegotiated: {c.title}",
+        body=f"From {old_due} → {c.due_at}. {notes}",
+        related_person=c.to_person,
+        tags=['commitment', 'renegotiated'],
+    )
+    console.print(f"[yellow]renegotiated #{c.id} to {c.due_at}[/yellow]")
+
+
+@app.command(name="commitment-drop")
+def commitment_drop(commitment_id: int, notes: str = typer.Option('', '--notes')):
+    c = Commitment.objects.get(pk=commitment_id)
+    c.status = 'dropped'
+    c.save()
+    if notes:
+        Note.objects.create(
+            title=f"Dropped: {c.title}", body=notes,
+            related_person=c.to_person, tags=['commitment', 'dropped'],
+        )
+    console.print(f"[red]✗ dropped commitment #{c.id}[/red]")
+
+
+@app.command(name="delegation-edit")
+def delegation_edit(
+    delegation_id: int,
+    title: str | None = typer.Option(None, '--title'),
+    by: str | None = typer.Option(None, '--by'),
+    check_every: int | None = typer.Option(None, '--check-every'),
+    milestone: str | None = typer.Option(None, '--milestone'),
+    details: str | None = typer.Option(None, '--details'),
+):
+    d = Delegation.objects.get(pk=delegation_id)
+    if title is not None: d.title = title
+    if by is not None: d.due_at = _parse_when(by)
+    if check_every is not None: d.check_in_every_days = check_every
+    if milestone is not None:
+        d.milestone = _find_milestone(milestone) if milestone else None
+    if details is not None: d.details = details
+    d.save()
+    console.print(f"[green]delegation #{d.id} updated[/green]")
+
+
+@app.command(name="delegation-drop")
+def delegation_drop(delegation_id: int, notes: str = typer.Option('', '--notes')):
+    d = Delegation.objects.get(pk=delegation_id)
+    d.status = 'dropped'
+    d.save()
+    if notes:
+        Note.objects.create(
+            title=f"Dropped delegation: {d.title}", body=notes,
+            related_person=d.to_person, tags=['delegation', 'dropped'],
+        )
+    console.print(f"[red]✗ dropped delegation #{d.id}[/red]")
+
+
+@app.command(name="review-edit")
+def review_edit(
+    review_id: int,
+    title: str | None = typer.Option(None, '--title'),
+    url: str | None = typer.Option(None, '--url'),
+    urgency: str | None = typer.Option(None, '--urgency'),
+    estimate: int | None = typer.Option(None, '--est'),
+    needed_by: str | None = typer.Option(None, '--needed-by'),
+    status: str | None = typer.Option(None, '--status'),
+):
+    r = ReviewRequest.objects.get(pk=review_id)
+    if title is not None: r.title = title
+    if url is not None: r.mr_url = url
+    if urgency is not None: r.urgency = urgency
+    if estimate is not None: r.estimated_minutes = estimate
+    if needed_by is not None: r.needed_by = _parse_when(needed_by)
+    if status is not None: r.status = status
+    r.save()
+    console.print(f"[green]review #{r.id} updated[/green]")
+
+
+@app.command(name="review-decline")
+def review_decline(review_id: int, notes: str = typer.Option('', '--notes')):
+    r = ReviewRequest.objects.get(pk=review_id)
+    r.status = 'declined'
+    r.save()
+    if notes:
+        Note.objects.create(
+            title=f"Declined review: {r.title}", body=notes,
+            related_person=r.author, tags=['review', 'declined'],
+        )
+    console.print(f"[yellow]declined review #{r.id}[/yellow]")
+
+
+@app.command(name="note-edit")
+def note_edit(
+    note_id: int,
+    title: str | None = typer.Option(None, '--title'),
+    body: str | None = typer.Option(None, '--body'),
+    add_tag: list[str] = typer.Option([], '--add-tag'),
+    remove_tag: list[str] = typer.Option([], '--remove-tag'),
+):
+    n = Note.objects.get(pk=note_id)
+    if title is not None: n.title = title
+    if body is not None: n.body = body
+    tags = set(n.tags or [])
+    tags.update(add_tag)
+    tags.difference_update(remove_tag)
+    n.tags = sorted(tags)
+    n.save()
+    console.print(f"[green]note #{n.id} updated[/green]")
+
+
+@app.command(name="note-delete")
+def note_delete(note_id: int):
+    n = Note.objects.get(pk=note_id)
+    title = n.title or n.body[:40]
+    n.delete()
+    console.print(f"[red]✗ note deleted:[/red] {title}")
+
+
+@app.command(name="notes")
+def notes_list(
+    about: str | None = typer.Option(None, '--about'),
+    tag: str | None = typer.Option(None, '--tag'),
+    limit: int = typer.Option(20, '--limit'),
+):
+    qs = Note.objects.select_related('related_person').order_by('-created_at')
+    if about:
+        qs = qs.filter(related_person=_find_person(about))
+    if tag:
+        qs = qs.filter(tags__contains=[tag])
+    table = Table(title="Notes")
+    for col in ("ID", "When", "About", "Title/Body", "Tags"):
+        table.add_column(col)
+    for n in qs[:limit]:
+        table.add_row(
+            str(n.id),
+            n.created_at.strftime('%Y-%m-%d %H:%M'),
+            n.related_person.name if n.related_person else '',
+            (n.title or n.body)[:60],
+            ', '.join(n.tags or []),
+        )
+    console.print(table)
+
+
+@app.command(name="person-add")
+def person_add(
+    name: str,
+    role: str = typer.Option('', '--role'),
+    squad: str = typer.Option('', '--squad'),
+    channel: str = typer.Option('', '--channel'),
+    notes: str = typer.Option('', '--notes'),
+):
+    p = Person.objects.create(name=name, role=role, squad=squad, channel=channel, notes=notes)
+    console.print(f"[green]person #{p.id} added:[/green] {p.name}")
+
+
+@app.command(name="person-edit")
+def person_edit(
+    name_or_id: str,
+    name: str | None = typer.Option(None, '--name'),
+    role: str | None = typer.Option(None, '--role'),
+    squad: str | None = typer.Option(None, '--squad'),
+    channel: str | None = typer.Option(None, '--channel'),
+    notes: str | None = typer.Option(None, '--notes'),
+    inactive: bool = typer.Option(False, '--inactive'),
+):
+    p = Person.objects.get(pk=int(name_or_id)) if name_or_id.isdigit() else _find_person(name_or_id)
+    if name is not None: p.name = name
+    if role is not None: p.role = role
+    if squad is not None: p.squad = squad
+    if channel is not None: p.channel = channel
+    if notes is not None: p.notes = notes
+    if inactive: p.is_active = False
+    p.save()
+    console.print(f"[green]person {p.name} updated[/green]")
+
+
+@app.command(name="occurrence-add")
+def occurrence_add(
+    title: str = typer.Argument(...),
+    at: str = typer.Option(..., '--at', help="Start datetime"),
+    duration: int = typer.Option(60, '--duration'),
+    attendee: list[str] = typer.Option([], '--attendee'),
+    notes: str = typer.Option('', '--notes'),
+):
+    """Add an ad-hoc meeting (not recurring)."""
+    start = _parse_when(at)
+    end = start + timedelta(minutes=duration)
+    o = EventOccurrence.objects.create(title=title, start_at=start, end_at=end, notes=notes)
+    if attendee:
+        o.attendees.set([_find_person(a) for a in attendee])
+    console.print(
+        f"[green]meeting #{o.id}:[/green] {o.title} "
+        f"[dim]{start:%Y-%m-%d %H:%M} ({duration}m)[/dim]"
+    )
+
+
+@app.command(name="event-add")
+def event_add(
+    name: str = typer.Argument(...),
+    weekdays: str = typer.Option(..., '--weekdays', help="CSV weekday names: sat,sun,mon,..."),
+    at: str = typer.Option(..., '--at', help="Time HH:MM"),
+    duration: int = typer.Option(60, '--duration'),
+    importance: int = typer.Option(3, '--importance', help="1..5"),
+    desc: str = typer.Option('', '--desc'),
+):
+    """Add a recurring event template."""
+    name_to_num = {'mon': 0, 'tue': 1, 'wed': 2, 'thu': 3, 'fri': 4, 'sat': 5, 'sun': 6}
+    nums = []
+    for token in weekdays.split(','):
+        key = token.strip().lower()[:3]
+        if key not in name_to_num:
+            raise typer.BadParameter(f"unknown weekday: {token}")
+        nums.append(str(name_to_num[key]))
+    hh, mm = map(int, at.split(':'))
+    from datetime import time as dt_time
+    e = RecurringEvent.objects.create(
+        name=name, weekdays=','.join(nums), start_time=dt_time(hh, mm),
+        duration_minutes=duration, importance=importance, description=desc,
+    )
+    console.print(f"[green]event #{e.id}:[/green] {e.name}")
+
+
+@app.command(name="event-edit")
+def event_edit(
+    event_id: int,
+    name: str | None = typer.Option(None, '--name'),
+    weekdays: str | None = typer.Option(None, '--weekdays'),
+    at: str | None = typer.Option(None, '--at'),
+    duration: int | None = typer.Option(None, '--duration'),
+    importance: int | None = typer.Option(None, '--importance'),
+    desc: str | None = typer.Option(None, '--desc'),
+    inactive: bool = typer.Option(False, '--inactive'),
+):
+    e = RecurringEvent.objects.get(pk=event_id)
+    if name is not None: e.name = name
+    if weekdays is not None:
+        name_to_num = {'mon': 0, 'tue': 1, 'wed': 2, 'thu': 3, 'fri': 4, 'sat': 5, 'sun': 6}
+        e.weekdays = ','.join(str(name_to_num[t.strip().lower()[:3]]) for t in weekdays.split(','))
+    if at is not None:
+        from datetime import time as dt_time
+        hh, mm = map(int, at.split(':'))
+        e.start_time = dt_time(hh, mm)
+    if duration is not None: e.duration_minutes = duration
+    if importance is not None: e.importance = importance
+    if desc is not None: e.description = desc
+    if inactive: e.is_active = False
+    e.save()
+    console.print(f"[green]event #{e.id} updated[/green]")
+
+
+@app.command(name="prep-rule-add")
+def prep_rule_add(
+    event: str = typer.Argument(..., help="Event id or name"),
+    title: str = typer.Argument(...),
+    before: int = typer.Option(..., '--before', help="Minutes before event start"),
+    blocking: bool = typer.Option(True, '--blocking/--non-blocking'),
+    desc: str = typer.Option('', '--desc'),
+):
+    """Add a prep checklist rule to a recurring event."""
+    if event.isdigit():
+        e = RecurringEvent.objects.get(pk=int(event))
+    else:
+        e = RecurringEvent.objects.get(name__icontains=event)
+    rule = PrepRule.objects.create(
+        event=e, title=title, minutes_before=before, is_blocking=blocking, description=desc,
+    )
+    console.print(f"[green]prep rule:[/green] {e.name} → {rule.title}")
+
+
+def _handle_integration_error(exc):
+    console.print(f"[red]{exc}[/red]")
+    if getattr(exc, 'setup_hint', None):
+        console.print(f"[yellow]hint:[/yellow] {exc.setup_hint}")
+    raise typer.Exit(code=1)
+
+
+@app.command(name="gdrive-auth")
+def gdrive_auth():
+    """One-time Google OAuth consent flow (opens a browser)."""
+    from core.integrations import IntegrationNotConfigured, google_drive
+    try:
+        google_drive.authenticate_interactive()
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+    console.print("[green]✓ google auth saved[/green]")
+
+
+@app.command(name="gdrive-find")
+def gdrive_find(query: str, limit: int = typer.Option(10, '--limit')):
+    """Search Google Drive by filename substring."""
+    from core.integrations import IntegrationNotConfigured, google_drive
+    try:
+        files = google_drive.find_docs(query, limit=limit)
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+    table = Table(title=f"Drive matches for '{query}'")
+    for col in ("Name", "Type", "Modified", "Link"):
+        table.add_column(col)
+    for f in files:
+        table.add_row(
+            f.get('name', ''),
+            f.get('mimeType', '').split('/')[-1][:20],
+            f.get('modifiedTime', '')[:10],
+            f.get('webViewLink', '')[:60],
+        )
+    console.print(table)
+
+
+@app.command(name="gdrive-doc")
+def gdrive_doc(doc_id: str):
+    """Print the plain-text content of a Google Doc (by document id)."""
+    from core.integrations import IntegrationNotConfigured, google_drive
+    try:
+        text = google_drive.read_doc_text(doc_id)
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+    console.print(text)
+
+
+@app.command(name="report-yesterday")
+def report_yesterday(
+    blockers: str = typer.Option('', '--blockers', help="Comma-separated"),
+    mrs: str = typer.Option('', '--mrs', help="Comma-separated MR links/IDs"),
+    plan_today: str = typer.Option('', '--today-plan', help="Override today's plan"),
+):
+    """Append yesterday's standup row to the daily report sheet."""
+    from core.integrations import IntegrationNotConfigured, google_drive
+
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+    yesterday_done = list(
+        Task.objects.filter(status='done', completed_at__date=yesterday).values_list('title', flat=True)
+    )
+    if plan_today:
+        today_lines = [s.strip() for s in plan_today.split(',') if s.strip()]
+    else:
+        today_lines = list(
+            Task.objects.filter(scheduled_for=today).exclude(status__in=['done', 'abandoned'])
+            .order_by('-priority').values_list('title', flat=True)
+        )
+    try:
+        google_drive.append_daily_report_row(
+            today.isoformat(),
+            yesterday_done,
+            today_lines,
+            [s.strip() for s in blockers.split(',') if s.strip()],
+            [s.strip() for s in mrs.split(',') if s.strip()],
+        )
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+    console.print(
+        f"[green]daily report appended[/green] "
+        f"[dim](yesterday: {len(yesterday_done)} done, today: {len(today_lines)} planned)[/dim]"
+    )
+
+
+@app.command(name="ms365-auth")
+def ms365_auth():
+    """One-time Microsoft 365 OAuth (device code flow)."""
+    from core.integrations import IntegrationNotConfigured, outlook
+    try:
+        outlook.authenticate_device_code()
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+    console.print("[green]✓ ms365 auth saved[/green]")
+
+
+@app.command(name="inbox")
+def inbox(
+    top: int = typer.Option(15, '--top'),
+    unread: bool = typer.Option(False, '--unread'),
+    from_addr: str | None = typer.Option(None, '--from'),
+):
+    """List recent Outlook inbox messages."""
+    from core.integrations import IntegrationNotConfigured, outlook
+    try:
+        if unread:
+            messages = outlook.list_unread(top=top)
+        else:
+            messages = outlook.list_inbox(top=top, from_address=from_addr)
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+    table = Table(title="Inbox" + (" (unread)" if unread else ""))
+    for col in ("When", "From", "Subject", "Preview"):
+        table.add_column(col)
+    for m in messages:
+        sender = m.get('from', {}).get('emailAddress', {}).get('name') or m.get('from', {}).get('emailAddress', {}).get('address', '')
+        unread_mark = ' •' if not m.get('isRead', True) else ''
+        table.add_row(
+            (m.get('receivedDateTime') or '')[:16].replace('T', ' '),
+            sender[:25] + unread_mark,
+            m.get('subject', '')[:50],
+            (m.get('bodyPreview') or '').replace('\n', ' ')[:50],
+        )
+    console.print(table)
+
+
+@app.command(name="draft-email")
+def draft_email(
+    to: str = typer.Argument(..., help="Comma-separated email addresses"),
+    subject: str = typer.Option(..., '--subject'),
+    body: str = typer.Option(..., '--body'),
+    cc: str = typer.Option('', '--cc'),
+):
+    """Create a draft message in Outlook (does not send)."""
+    from core.integrations import IntegrationNotConfigured, outlook
+    try:
+        draft = outlook.create_draft(
+            to=[s.strip() for s in to.split(',') if s.strip()],
+            subject=subject, body_text=body,
+            cc=[s.strip() for s in cc.split(',') if s.strip()] or None,
+        )
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+    link = draft.get('webLink', '')
+    console.print(f"[green]draft created[/green] [dim]{link}[/dim]")
+
+
+@app.command(name="calendar-sync")
+def calendar_sync(days: int = typer.Option(2, '--days', help="Pull events for next N days")):
+    """Pull MS365 calendar events into khadang as ad-hoc EventOccurrences."""
+    from core.integrations import IntegrationNotConfigured, outlook
+
+    start = timezone.now()
+    end = start + timedelta(days=days)
+    try:
+        events = outlook.list_calendar_events(start.isoformat(), end.isoformat())
+    except IntegrationNotConfigured as e:
+        _handle_integration_error(e)
+
+    created, updated = 0, 0
+    for ev in events:
+        start_at = dateparser.parse(ev['start']['dateTime']).replace(tzinfo=None)
+        start_at = timezone.make_aware(start_at, timezone.utc).astimezone(timezone.get_current_timezone())
+        end_at = dateparser.parse(ev['end']['dateTime']).replace(tzinfo=None)
+        end_at = timezone.make_aware(end_at, timezone.utc).astimezone(timezone.get_current_timezone())
+        obj, was_created = EventOccurrence.objects.update_or_create(
+            title=ev.get('subject', '(no subject)')[:200],
+            start_at=start_at,
+            defaults={'end_at': end_at, 'notes': ev.get('webLink', '')},
+        )
+        if was_created:
+            created += 1
+        else:
+            updated += 1
+    console.print(
+        f"[green]synced[/green] {created} new, {updated} updated "
+        f"[dim](window: {days}d)[/dim]"
+    )
 
 
 if __name__ == '__main__':
