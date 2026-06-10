@@ -20,6 +20,7 @@ Usage:
 
 import json
 import os
+import subprocess
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ import django
 import typer
 from dateutil import parser as dateparser
 from rich.console import Console
+from rich.panel import Panel
 from rich.table import Table
 
 
@@ -1030,6 +1032,205 @@ def _handle_integration_error(exc):
     if getattr(exc, 'setup_hint', None):
         console.print(f"[yellow]hint:[/yellow] {exc.setup_hint}")
     raise typer.Exit(code=1)
+
+
+CLAUDE_CMD = os.environ.get('KHADANG_CLAUDE_CMD', 'claude')
+
+
+def _run_claude_oneshot(prompt: str, timeout: int = 120) -> str:
+    """Invoke Claude Code in headless mode (`claude -p ...`) and return stdout.
+
+    Uses Bahram's existing Claude Code subscription (OAuth via keychain) — no
+    Anthropic API key needed. The cwd is the khadang project root so CLAUDE.md
+    and the project's context are auto-discovered.
+    """
+    args = [CLAUDE_CMD, '-p', prompt, '--output-format', 'text']
+    try:
+        result = subprocess.run(
+            args, cwd=str(PROJECT_ROOT), capture_output=True, text=True, timeout=timeout,
+        )
+    except FileNotFoundError:
+        raise RuntimeError(
+            f"`{CLAUDE_CMD}` not found in PATH. Install Claude Code CLI or set KHADANG_CLAUDE_CMD."
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"claude timed out after {timeout}s. Try again or simplify the ask.")
+    if result.returncode != 0:
+        err = (result.stderr or result.stdout)[:400]
+        raise RuntimeError(f"claude exited {result.returncode}: {err}")
+    return result.stdout.strip()
+
+
+@app.command()
+def chat():
+    """Open an interactive khadang chat session.
+
+    Spawns Claude Code with the /khadang-chat skill pre-invoked. Uses your existing
+    Claude Code subscription. Talk naturally — khadang updates state for you.
+    """
+    if not _which(CLAUDE_CMD):
+        console.print(f"[red]`{CLAUDE_CMD}` not in PATH.[/red] Install Claude Code first.")
+        raise typer.Exit(1)
+    os.chdir(PROJECT_ROOT)
+    os.execvp(CLAUDE_CMD, [CLAUDE_CMD, '/khadang-chat'])
+
+
+def _which(cmd):
+    from shutil import which
+    return which(cmd)
+
+
+@app.command()
+def tell(
+    person: str = typer.Argument(..., help="Recipient name (first name OK)"),
+    message: list[str] = typer.Argument(..., help="What to convey, free text"),
+    via: str = typer.Option('auto', '--via', help="email|teams|telegram|paste|auto"),
+    save_note: bool = typer.Option(True, '--save-note/--no-note'),
+    save_draft: bool = typer.Option(False, '--save-draft', help="Save as Outlook draft (needs ms365)"),
+):
+    """Draft a message to someone in your voice.
+
+    Examples:
+        khadang tell amirreza APTOS is ready for reviews
+        khadang tell mohsen wallet refactor done, no MRs blocking deploy today
+        khadang tell hassan need a new aptos full node by friday
+    """
+    person_obj = _find_person(person)
+    intent = ' '.join(message).strip()
+    if not intent:
+        raise typer.BadParameter("Need a message intent. e.g. `khadang tell amin status on retry logic?`")
+
+    channel = via
+    if channel == 'auto':
+        channel = (person_obj.channel or 'teams').lower().split()[0]
+        if 'mail' in channel or '@' in (person_obj.channel or ''):
+            channel = 'email'
+        elif 'tele' in channel:
+            channel = 'telegram'
+        else:
+            channel = 'teams'
+
+    state_snippet = _compact_state_for_prompt()
+    prompt = f"""You are khadang, Bahram's chief-of-staff. Draft a message FROM Bahram TO {person_obj.name} ({person_obj.role or 'colleague'}).
+
+Bahram's intent (rough words he gave you): "{intent}"
+
+Voice & style rules:
+- Direct, professional, no padding. Mirror Tabdeal internal tone.
+- Ownership-first: lead with the substance, then context.
+- No apology spam ("sorry to bug", "if you have time"). Be respectful but assume they can say no.
+- 1-3 sentences for a chat/Teams message. Up to ~6 sentences for email.
+- Use first name only. No "Dear", no formal greeting unless email.
+- Persian language if both Bahram and {person_obj.name} usually speak Persian; English for written record / cross-functional.
+
+Channel: {channel}
+
+For email channel: also produce a one-line subject prefixed with "Subject: ".
+For chat/teams/telegram: do NOT include a subject. Just the message body.
+
+Output the message ONLY. No preamble like "Here's the draft:". No quote marks around it.
+
+Reference context (read-only):
+{state_snippet}"""
+
+    console.print(f"[dim]drafting via Claude Code (~10–30s)…[/dim]")
+    try:
+        draft = _run_claude_oneshot(prompt)
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+
+    console.print()
+    console.print(
+        f"[bold]To {person_obj.name}[/bold] [dim]via {channel} "
+        f"({person_obj.channel or '—'})[/dim]"
+    )
+    console.print(Panel(draft, border_style='magenta'))
+
+    if save_note:
+        Note.objects.create(
+            title=f"draft → {person_obj.name}: {intent[:60]}",
+            body=f"channel: {channel}\n\n{draft}",
+            related_person=person_obj,
+            tags=['draft', 'tell', channel],
+        )
+
+    if save_draft:
+        from core.integrations import IntegrationNotConfigured, outlook
+        if channel != 'email':
+            console.print("[yellow]--save-draft only applies to email channel; skipped[/yellow]")
+        else:
+            email_addr = _extract_email(person_obj.channel)
+            if not email_addr:
+                console.print(
+                    f"[yellow]no email address on {person_obj.name}. "
+                    f"set it via `khadang person-edit {person_obj.name} --channel '<addr>'`[/yellow]"
+                )
+            else:
+                subj, body = _split_subject(draft)
+                try:
+                    outlook.create_draft(to=[email_addr], subject=subj or intent[:80], body_text=body)
+                    console.print("[green]✓ saved to Outlook drafts[/green]")
+                except IntegrationNotConfigured as e:
+                    _handle_integration_error(e)
+
+
+@app.command()
+def ask(question: list[str] = typer.Argument(..., help="A question about your state")):
+    """Ask khadang a question, answered from current state.
+
+    Examples:
+        khadang ask what did I promise the CTO this week
+        khadang ask which delegations are overdue
+        khadang ask how much force work this week
+    """
+    q = ' '.join(question).strip()
+    state_snippet = _compact_state_for_prompt(days_ahead=30, days_back=30, full=True)
+    prompt = f"""You are khadang, Bahram's chief-of-staff. Answer this question concisely using ONLY the JSON state below. If the answer isn't in the state, say so plainly — do not guess.
+
+Question: {q}
+
+State:
+{state_snippet}
+
+Style:
+- 1–3 short sentences, or a compact bullet list if a list is asked for.
+- Use milestone refs like aptos/1 when relevant.
+- No preamble like "Based on the state…". Just answer.
+"""
+    console.print(f"[dim]asking khadang (~10–30s)…[/dim]")
+    try:
+        answer = _run_claude_oneshot(prompt)
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+    console.print()
+    console.print(answer)
+
+
+def _compact_state_for_prompt(days_ahead: int = 14, days_back: int = 14, full: bool = False) -> str:
+    state = dump_state(days_ahead=days_ahead, days_back=days_back)
+    if not full:
+        for k in ('notes_recent', 'events_upcoming', 'prep_items_pending'):
+            state[k] = state.get(k, [])[:5]
+    serialized = json.dumps(state, ensure_ascii=False)
+    cap = 12000
+    return serialized[:cap] + ('…(truncated)' if len(serialized) > cap else '')
+
+
+def _extract_email(channel: str) -> str | None:
+    if not channel:
+        return None
+    import re
+    m = re.search(r'[\w.+-]+@[\w-]+\.[\w.-]+', channel)
+    return m.group(0) if m else None
+
+
+def _split_subject(text: str) -> tuple[str, str]:
+    for line in text.splitlines():
+        if line.lower().startswith('subject:'):
+            return line.split(':', 1)[1].strip(), text.replace(line, '', 1).lstrip()
+    return '', text
 
 
 @app.command(name="gdrive-auth")

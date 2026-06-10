@@ -19,6 +19,12 @@ Bahram is talking to khadang. Read this whole file, then:
 ## CLI reference (do NOT guess; verify with `khadang --help`)
 
 ```
+# conversational (uses Claude Code itself, no API key)
+khadang chat                     # interactive: spawns claude with /khadang-chat
+khadang tell <person> <msg...>   # one-shot: drafts a message via `claude -p`
+khadang ask <question...>        # one-shot: answers from current state
+
+# core
 khadang                          # default briefing
 khadang brief                    # explicit briefing
 khadang state                    # JSON dump of all state (read this often)

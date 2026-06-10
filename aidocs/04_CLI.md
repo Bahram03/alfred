@@ -6,6 +6,30 @@ The CLI is the contract. The Claude Code skills depend on these argument names a
 
 ## Commands by intent
 
+### Conversational (uses Claude Code, no API key)
+
+```
+khadang                            # default briefing
+khadang chat                       # spawn interactive Claude Code with /khadang-chat
+khadang tell <person> <message...> # draft a message via headless Claude Code
+                                   #   --via email|teams|telegram|paste|auto
+                                   #   --save-note/--no-note (default save)
+                                   #   --save-draft  (Outlook draft, needs ms365)
+khadang ask <question...>          # answer a question from your current state
+```
+
+`tell` and `ask` shell out to `claude -p "<prompt>"` (Claude Code's headless mode), using Bahram's existing Claude Code subscription via the OAuth token in his keychain. No `ANTHROPIC_API_KEY` is needed. Round-trip is ~10–30s.
+
+The prompt includes:
+- The user's intent verbatim
+- A compact snapshot from `khadang state` (capped at 12KB)
+- Voice/style rules from `CONTEXT.md`
+- For `tell`: target person, role, channel auto-detected from `Person.channel`
+
+Drafts from `tell` are auto-saved as `Note` rows with tags `[draft, tell, <channel>]` so they can be recovered later via `khadang notes --tag draft`.
+
+Set `KHADANG_CLAUDE_CMD` env var if the Claude Code binary isn't on PATH as `claude`.
+
 ### Briefing & introspection
 
 ```
