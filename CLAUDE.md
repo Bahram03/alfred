@@ -14,6 +14,8 @@ Bahram is talking to khadang. Read this whole file, then:
 2. Run `khadang state` to get the current structured snapshot (JSON).
 3. Pick the closest matching skill — `/khadang-brief`, `/khadang-chat`, `/khadang-plan-day`, `/khadang-end-of-day`, `/khadang-replan`, `/khadang-prep`, `/khadang-followup`, `/khadang-draft` — or, if none matches, behave like `/khadang-chat` by default.
 
+**If you're here to extend khadang (not just to talk through Bahram's day), read `aidocs/` first.** That directory is the engineering-handoff doc — architecture, domain model, services, CLI contract, skill contract, conventions, feature playbook, roadmap, glossary. Start with `aidocs/README.md`.
+
 ## CLI reference (do NOT guess; verify with `khadang --help`)
 
 ```

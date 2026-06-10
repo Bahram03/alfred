@@ -94,10 +94,6 @@ KHADANG_DB_PORT=5432
 
 For bulk edits, the Django admin is the path of least resistance.
 
-## Roadmap (not yet built)
+## Engineering handoff
 
-1. **GitLab integration** — pull MRs Bahram owns + MRs assigned to him for review, auto-populate the review queue, check deploy-gate prep automatically.
-2. **Microsoft 365 calendar** — replace manual occurrence creation for ad-hoc meetings.
-3. **Google Drive** — link daily report sheet, find arch docs by name, append to retro.
-4. **APScheduler nags** — proactive desktop/Teams notifications when prep items go red.
-5. **`khadang chat` as a built-in CLI command** that shells out to Claude Code with the right skill loaded.
+If you're extending khadang (new features, refactors, integrations), read `aidocs/` start to finish — it's the project's onboarding doc. `aidocs/08_ROADMAP.md` lists what's not built yet, ranked by leverage.
