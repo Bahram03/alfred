@@ -14,9 +14,12 @@ from core.models import (
     Delegation,
     EventOccurrence,
     Goal,
+    Label,
+    Milestone,
     Note,
     Person,
     PrepItem,
+    Project,
     ReviewRequest,
     Task,
 )
@@ -32,8 +35,18 @@ def dump_state(days_ahead: int = 7, days_back: int = 7) -> dict:
         'today': now.date().isoformat(),
         'people': [_person(p) for p in Person.objects.filter(is_active=True)],
         'goals': [_goal(g) for g in Goal.objects.filter(is_active=True)],
+        'projects_open': [
+            _project(p) for p in Project.objects.filter(status__in=['active', 'paused'])
+            .select_related('owner', 'tech_lead')
+        ],
+        'milestones_open': [
+            _milestone(m) for m in Milestone.objects.exclude(status__in=['done', 'dropped'])
+            .select_related('project')
+        ],
+        'labels': [_label(l) for l in Label.objects.all()],
         'tasks_open': [
             _task(t) for t in Task.objects.exclude(status__in=['done', 'abandoned'])
+            .prefetch_related('labels').select_related('milestone__project')
         ],
         'commitments_open': [
             _commitment(c)
@@ -96,6 +109,9 @@ def _goal(g):
 
 
 def _task(t):
+    milestone_ref = (
+        f"{t.milestone.project.code}/{t.milestone.sequence}" if t.milestone else None
+    )
     return {
         'id': t.id,
         'title': t.title,
@@ -107,7 +123,44 @@ def _task(t):
         'scheduled_for': t.scheduled_for.isoformat() if t.scheduled_for else None,
         'commitment_id': t.related_commitment_id,
         'occurrence_id': t.related_occurrence_id,
+        'milestone_ref': milestone_ref,
+        'milestone_id': t.milestone_id,
+        'labels': [l.name for l in t.labels.all()],
     }
+
+
+def _project(p):
+    done, total = p.progress()
+    return {
+        'id': p.id,
+        'code': p.code,
+        'name': p.name,
+        'description': p.description,
+        'owner': p.owner.name,
+        'tech_lead': p.tech_lead.name,
+        'status': p.status,
+        'target_finish_at': p.target_finish_at.isoformat() if p.target_finish_at else None,
+        'milestones_done': done,
+        'milestones_total': total,
+    }
+
+
+def _milestone(m):
+    return {
+        'id': m.id,
+        'ref': f"{m.project.code}/{m.sequence}",
+        'project_code': m.project.code,
+        'sequence': m.sequence,
+        'name': m.name,
+        'description': m.description,
+        'target_at': m.target_at.isoformat() if m.target_at else None,
+        'days_until_target': m.days_until_target(),
+        'status': m.status,
+    }
+
+
+def _label(l):
+    return {'id': l.id, 'name': l.name, 'description': l.description, 'color': l.color}
 
 
 def _commitment(c):

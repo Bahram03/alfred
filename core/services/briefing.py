@@ -17,6 +17,7 @@ from core.models import (
     Delegation,
     EventOccurrence,
     Goal,
+    Milestone,
     PrepItem,
     ReviewRequest,
     Task,
@@ -41,6 +42,7 @@ class Briefing:
     deep_work_blocks: list[dict] = field(default_factory=list)
     review_windows: list[dict] = field(default_factory=list)
     commitments_open: list[dict] = field(default_factory=list)
+    milestones_near: list[dict] = field(default_factory=list)
     goals: list[dict] = field(default_factory=list)
     suggestion: str = ""
 
@@ -57,6 +59,7 @@ class Briefing:
             'deep_work_blocks': self.deep_work_blocks,
             'review_windows': self.review_windows,
             'commitments_open': self.commitments_open,
+            'milestones_near': self.milestones_near,
             'goals': self.goals,
             'suggestion': self.suggestion,
         }
@@ -110,9 +113,13 @@ def build_briefing() -> Briefing:
             status__in=['today', 'in_progress', 'backlog'],
         ).filter(
             scheduled_for=today,
-        ).order_by('-priority', 'due_at')
+        ).prefetch_related('labels').select_related('milestone__project')
+        .order_by('-priority', 'due_at')
     )
     for t in tasks_today:
+        milestone_ref = (
+            f"{t.milestone.project.code}/{t.milestone.sequence}" if t.milestone else None
+        )
         entry = {
             'kind': 'task',
             'id': t.id,
@@ -121,6 +128,8 @@ def build_briefing() -> Briefing:
             'priority': t.priority,
             'estimated_min': t.estimated_minutes,
             'status': t.status,
+            'milestone_ref': milestone_ref,
+            'labels': [l.name for l in t.labels.all()],
         }
         if t.status == 'in_progress':
             b.do_now.append(entry)
@@ -193,6 +202,24 @@ def build_briefing() -> Briefing:
             b.do_now.append(entry)
 
     b.deep_work_blocks, b.review_windows = _compute_time_blocks(now, occurrences)
+
+    near_horizon = (now + timedelta(days=30)).date()
+    near_milestones = list(
+        Milestone.objects.exclude(status__in=['done', 'dropped'])
+        .filter(target_at__lte=near_horizon)
+        .select_related('project').order_by('target_at')[:5]
+    )
+    for m in near_milestones:
+        days = m.days_until_target()
+        b.milestones_near.append({
+            'ref': f"{m.project.code}/{m.sequence}",
+            'project': m.project.name,
+            'name': m.name,
+            'target_at': m.target_at.isoformat() if m.target_at else None,
+            'days_until_target': days,
+            'is_overdue': days is not None and days < 0,
+            'is_at_risk': m.status == 'at_risk' or (days is not None and 0 <= days <= 3),
+        })
 
     b.goals = [
         {'horizon': g.get_horizon_display(), 'title': g.title, 'body': g.body}

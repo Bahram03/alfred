@@ -40,6 +40,9 @@ def render_briefing(briefing, console: Console | None = None):
     if risky_commitments:
         _section(console, risky_commitments, '🤝 COMMITMENTS', 'bold white', _line_commitment)
 
+    if b.get('milestones_near'):
+        _section(console, b['milestones_near'], '🎯 MILESTONES', 'bold magenta', _line_milestone)
+
     _time_blocks_line(console, b)
 
 
@@ -72,12 +75,21 @@ def _line_now(item):
     if k == 'prep':
         return f"prep [{item['event']}] {_trunc(item['title'])} [dim]({item['due_in_min']}m)[/dim]"
     if k == 'task':
-        return f"[{_kind_tag(item)}] {_trunc(item['title'])} [dim]({item['estimated_min']}m)[/dim]"
+        return f"[{_kind_tag(item)}] {_trunc(item['title'])}{_task_tags(item)} [dim]({item['estimated_min']}m)[/dim]"
     if k == 'review':
         return _line_review(item)
     if k == 'meeting':
         return f"{item['title']} [dim]starts in {item['starts_in_min']}m[/dim]"
     return _trunc(item.get('title', str(item)))
+
+
+def _task_tags(item):
+    fragments = []
+    if item.get('milestone_ref'):
+        fragments.append(f"[bold magenta]{item['milestone_ref']}[/bold magenta]")
+    for label in item.get('labels', []):
+        fragments.append(f"[dim]#{label}[/dim]")
+    return ' ' + ' '.join(fragments) if fragments else ''
 
 
 def _line_risk(item):
@@ -106,8 +118,25 @@ def _line_today(item):
             prep = f" [{color}]prep {done}/{total} {mark}[/{color}]"
         return f"[bold]{_t(item['start_at'])}[/bold] {item['title']}{prep}"
     if k == 'task':
-        return f"      [{_kind_tag(item)}] {_trunc(item['title'])} [dim]({item['estimated_min']}m)[/dim]"
+        return f"      [{_kind_tag(item)}] {_trunc(item['title'])}{_task_tags(item)} [dim]({item['estimated_min']}m)[/dim]"
     return _trunc(item.get('title', str(item)))
+
+
+def _line_milestone(item):
+    days = item.get('days_until_target')
+    color = 'red' if item.get('is_overdue') else 'yellow' if item.get('is_at_risk') else ''
+    if days is None:
+        when = '[dim]no target[/dim]'
+    elif days < 0:
+        when = f"[bold red]{-days}d overdue[/bold red]"
+    elif days == 0:
+        when = "[bold red]today[/bold red]"
+    elif days <= 3:
+        when = f"[bold yellow]{days}d left[/bold yellow]"
+    else:
+        when = f"[dim]{days}d left[/dim]"
+    ref = f"[bold magenta]{item['ref']}[/bold magenta]"
+    return f"{ref} {_trunc(item['name'], 45)} {when}"
 
 
 def _line_review(item):
