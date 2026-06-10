@@ -54,6 +54,104 @@ class Goal(models.Model):
         return f"[{self.get_horizon_display()}] {self.title}"
 
 
+class Project(models.Model):
+    STATUS_CHOICES = [
+        ('active', 'Active'),
+        ('paused', 'Paused'),
+        ('done', 'Done'),
+        ('dropped', 'Dropped'),
+    ]
+
+    name = models.CharField(max_length=200)
+    code = models.SlugField(
+        max_length=40, unique=True,
+        help_text="Short slug for CLI reference, e.g. 'aptos', 'wallet-redesign'",
+    )
+    description = models.TextField(blank=True)
+    owner = models.ForeignKey(
+        Person, on_delete=models.PROTECT, related_name='projects_owned',
+        help_text="E2E owner. Usually Bahram (is_self=True).",
+    )
+    tech_lead = models.ForeignKey(
+        Person, on_delete=models.PROTECT, related_name='projects_led',
+        help_text="Weekly sync target — Mohsen for squad work, Amirreza for CTO-level.",
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    started_at = models.DateField(null=True, blank=True)
+    target_finish_at = models.DateField(null=True, blank=True)
+    finished_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['status', 'target_finish_at', '-created_at']
+        indexes = [models.Index(fields=['status'])]
+
+    def __str__(self):
+        return f"{self.code} — {self.name}"
+
+    def open_milestones(self):
+        return self.milestones.exclude(status__in=['done', 'dropped'])
+
+    def progress(self):
+        total = self.milestones.count()
+        if not total:
+            return (0, 0)
+        done = self.milestones.filter(status='done').count()
+        return (done, total)
+
+
+class Milestone(models.Model):
+    STATUS_CHOICES = [
+        ('open', 'Open'),
+        ('in_progress', 'In Progress'),
+        ('at_risk', 'At Risk'),
+        ('done', 'Done'),
+        ('dropped', 'Dropped'),
+    ]
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name='milestones'
+    )
+    name = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    sequence = models.PositiveSmallIntegerField(
+        default=1, help_text="Order within project (1 = first)"
+    )
+    target_at = models.DateField(
+        null=True, blank=True, help_text="Committed deadline shared with tech lead"
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    completed_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['project', 'sequence', 'target_at']
+        indexes = [models.Index(fields=['target_at'])]
+
+    def __str__(self):
+        return f"{self.project.code}/{self.sequence}: {self.name}"
+
+    def days_until_target(self):
+        if not self.target_at:
+            return None
+        return (self.target_at - timezone.localdate()).days
+
+
+class Label(models.Model):
+    name = models.SlugField(max_length=40, unique=True)
+    description = models.CharField(max_length=200, blank=True)
+    color = models.CharField(
+        max_length=20, default='cyan',
+        help_text="Rich color for the renderer (e.g. red, yellow, cyan, magenta)",
+    )
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
 class RecurringEvent(models.Model):
     name = models.CharField(max_length=120)
     description = models.TextField(blank=True)
@@ -183,6 +281,10 @@ class Commitment(models.Model):
     source = models.CharField(
         max_length=200, blank=True, help_text="Where committed (meeting/Slack/Telegram/etc.)"
     )
+    milestone = models.ForeignKey(
+        Milestone, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='commitments',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
 
@@ -217,6 +319,10 @@ class Delegation(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
+        related_name='delegations',
+    )
+    milestone = models.ForeignKey(
+        Milestone, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='delegations',
     )
 
@@ -316,6 +422,11 @@ class Task(models.Model):
         blank=True,
         related_name='tasks',
     )
+    milestone = models.ForeignKey(
+        Milestone, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='tasks',
+    )
+    labels = models.ManyToManyField(Label, blank=True, related_name='tasks')
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 

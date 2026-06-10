@@ -5,10 +5,13 @@ from .models import (
     Delegation,
     EventOccurrence,
     Goal,
+    Label,
+    Milestone,
     Note,
     Person,
     PrepItem,
     PrepRule,
+    Project,
     RecurringEvent,
     ReviewRequest,
     Task,
@@ -69,10 +72,36 @@ class ReviewRequestAdmin(admin.ModelAdmin):
     list_filter = ('status', 'urgency')
 
 
+class MilestoneInline(admin.TabularInline):
+    model = Milestone
+    extra = 0
+    fields = ('sequence', 'name', 'target_at', 'status', 'completed_at')
+
+
+@admin.register(Project)
+class ProjectAdmin(admin.ModelAdmin):
+    list_display = ('code', 'name', 'owner', 'tech_lead', 'status', 'target_finish_at')
+    list_filter = ('status',)
+    search_fields = ('name', 'code')
+    inlines = [MilestoneInline]
+
+
+@admin.register(Milestone)
+class MilestoneAdmin(admin.ModelAdmin):
+    list_display = ('project', 'sequence', 'name', 'target_at', 'status')
+    list_filter = ('status', 'project')
+
+
+@admin.register(Label)
+class LabelAdmin(admin.ModelAdmin):
+    list_display = ('name', 'description', 'color')
+
+
 @admin.register(Task)
 class TaskAdmin(admin.ModelAdmin):
-    list_display = ('title', 'kind', 'priority', 'status', 'scheduled_for', 'due_at')
-    list_filter = ('status', 'kind', 'priority')
+    list_display = ('title', 'kind', 'priority', 'status', 'milestone', 'scheduled_for', 'due_at')
+    list_filter = ('status', 'kind', 'priority', 'labels')
+    filter_horizontal = ('labels',)
 
 
 @admin.register(Note)
