@@ -4,3 +4,11 @@ typer>=0.12
 rich>=13
 python-dateutil>=2.9
 requests>=2.32
+
+# google drive / sheets / docs integration
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.2
+google-auth-httplib2>=0.2
+
+# microsoft 365 (outlook + calendar) via msal device-code flow
+msal>=1.27
