@@ -1,0 +1,44 @@
+# python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.eggs/
+*.egg-info/
+
+# virtualenv
+.venv/
+venv/
+env/
+
+# django
+db.sqlite3
+db.sqlite3-journal
+*.log
+local_settings.py
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# os
+.DS_Store
+Thumbs.db
+
+# khadang runtime data (user content — never commit)
+data/prep/
+data/exports/
+data/*.json
+data/*.yaml
+!data/.gitkeep
+
+# claude transcripts/state if any leak into here
+.claude/
