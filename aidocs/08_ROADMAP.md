@@ -2,6 +2,14 @@
 
 Ordered by leverage (highest first). Each item lists what's involved so you can scope it before pitching.
 
+## 0 · Already built (was on this list)
+
+- ✅ **Project + Milestone + Label model.** Tabdeal-style E2E project workflow. CLI verbs for project/milestone/label CRUD. Briefing surfaces upcoming milestones.
+- ✅ **Full chat-coverage CRUD.** Edit/drop/renegotiate verbs for every entity. Person/event/prep-rule add via CLI.
+- ✅ **Google Drive integration scaffold.** `gdrive-auth`, `gdrive-find`, `gdrive-doc`, `report-yesterday`. Needs OAuth client + daily-report-sheet config to activate.
+- ✅ **Microsoft 365 integration scaffold.** `ms365-auth`, `inbox`, `draft-email`, `calendar-sync`. Needs Entra app registration to activate.
+- ✅ `/khadang-weekly-sync` and `/khadang-inbox` skills.
+
 ## 1 · GitLab integration (highest leverage)
 
 **Why:** auto-populates two of the briefing's most important sections (reviews, deploy-gate prep) using data Bahram already has at gitlab.com/AmirRezaFathi/.

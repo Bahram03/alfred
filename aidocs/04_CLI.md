@@ -88,7 +88,103 @@ khadang note "<body>"
 ```
 khadang goal-add "<title>"
   [--horizon week|month|quarter|half|year|reputation] [--body "<text>"]
+khadang goal-edit <goal-id> [--title ...] [--body ...] [--horizon ...] [--archive]
 ```
+
+### Projects (Tabdeal-style E2E ownership)
+
+```
+khadang project-add "<name>" --code <slug> --lead <person>
+  [--owner <person>] [--target <date>] [--started <date>] [--desc "<text>"]
+
+khadang projects [--status open|active|all|done]
+khadang project-edit <code> [--name ...] [--code ...] [--lead ...] [--owner ...]
+                             [--status ...] [--target ...] [--desc ...]
+khadang project-done <code>
+```
+
+### Milestones
+
+```
+khadang milestone-add <project-code> "<name>" [--target <date>] [--seq <n>] [--desc "<text>"]
+khadang milestones [--project <code>] [--open|--all]
+khadang milestone-edit <ref> [--name ...] [--target ...] [--status ...]
+                              [--seq <n>] [--desc ...]
+khadang milestone-done <ref>
+```
+
+`<ref>` is either the numeric milestone id, or the shorthand `<project-code>/<sequence>` (e.g. `aptos/2`).
+
+### Labels
+
+```
+khadang label-add <name> [--desc "<text>"] [--color cyan|red|yellow|...]
+khadang labels
+```
+
+Default labels seeded: `force`, `klo`, `learning`, `biz`, `infra`, `review`.
+
+### Editing existing entities (chat coverage)
+
+```
+khadang task-edit <task-id>
+  [--title ...] [--kind ...] [--priority ...] [--est <min>] [--status ...]
+  [--when <date>] [--due <when>] [--milestone <ref>] [--details ...]
+  [--add-label <name>] [--remove-label <name>]
+
+khadang commitment-edit <commitment-id>
+  [--title ...] [--by <when>] [--stakes ...] [--source ...]
+  [--milestone <ref>] [--details ...]
+khadang commitment-renegotiate <id> --new-by <date> [--notes "<text>"]   # visibly slip
+khadang commitment-drop <id> [--notes "..."]
+
+khadang delegation-edit <id>
+  [--title ...] [--by <when>] [--check-every <days>] [--milestone <ref>] [--details ...]
+khadang delegation-drop <id> [--notes "..."]
+
+khadang review-edit <id>
+  [--title ...] [--url ...] [--urgency ...] [--est <min>] [--needed-by <when>] [--status ...]
+khadang review-decline <id> [--notes "..."]
+
+khadang note-edit <id> [--title ...] [--body ...] [--add-tag <t>] [--remove-tag <t>]
+khadang note-delete <id>
+khadang notes [--about <name>] [--tag <t>] [--limit <n>]
+
+khadang person-add <name> [--role ...] [--squad ...] [--channel ...] [--notes ...]
+khadang person-edit <name-or-id> [--name ...] [--role ...] [--squad ...]
+                                  [--channel ...] [--notes ...] [--inactive]
+```
+
+### Ad-hoc events / recurring events / prep rules
+
+```
+khadang occurrence-add "<title>" --at <when> [--duration <min>] [--attendee <name>] [--notes ...]
+khadang event-add "<name>" --weekdays sat,sun,mon --at HH:MM [--duration <min>] [--importance 1-5] [--desc ...]
+khadang event-edit <id> [--name ...] [--weekdays ...] [--at HH:MM] [--duration ...] [--importance ...] [--inactive]
+khadang prep-rule-add <event-id-or-name> "<title>" --before <minutes> [--blocking|--non-blocking] [--desc ...]
+```
+
+### Google Drive integration
+
+```
+khadang gdrive-auth                                         # one-time OAuth consent
+khadang gdrive-find "<query>" [--limit <n>]                 # search by filename
+khadang gdrive-doc <document-id>                            # print plain text
+khadang report-yesterday [--blockers "x,y"] [--mrs "url1,url2"] [--today-plan "..."]
+```
+
+Setup: `~/.config/khadang/google_oauth_client.json` (downloaded from Google Cloud Console) and `~/.config/khadang/google_daily_report.json` (sheet id + tab name).
+
+### Microsoft 365 (Outlook + Calendar) integration
+
+```
+khadang ms365-auth                                          # device-code flow
+khadang inbox [--top <n>] [--unread] [--from <email>]
+khadang draft-email "<to,addresses>" --subject "..." --body "..." [--cc "..."]
+khadang calendar-sync [--days <n>]                          # upsert events as EventOccurrence
+```
+
+Setup: `~/.config/khadang/ms365_oauth.json` with `client_id` and `tenant_id` from an Entra app registration.
 
 ## Time arguments
 

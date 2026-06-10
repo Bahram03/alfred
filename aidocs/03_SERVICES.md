@@ -105,6 +105,37 @@ Empty sections are silently skipped. North Star / Goals are *not* shown by defau
 
 **Don't introduce a paginator.** The whole point is no scrolling. If the data exceeds what fits, that's a signal to truncate harder, not to paginate.
 
+## 5. `core/integrations/` — external systems (gracefully optional)
+
+Each integration module follows the same shape:
+
+- Lives in `core/integrations/<system>.py`.
+- Raises `IntegrationNotConfigured` (from `core/integrations/__init__.py`) with a `setup_hint` when credentials are missing.
+- Stores secrets / tokens under `~/.config/khadang/` (override via `KHADANG_CONFIG_DIR` env).
+- Exposes pure functions; **does not call into services or models**. The CLI is the only consumer.
+
+### `google_drive.py`
+
+OAuth user-flow against the Sheets / Drive / Docs APIs. Bahram runs `khadang gdrive-auth` once; token persists.
+
+Exposed: `authenticate_interactive()`, `read_sheet(spreadsheet_id, range_)`, `append_to_sheet(spreadsheet_id, range_, rows)`, `find_docs(query, limit)`, `read_doc_text(doc_id)`, `append_daily_report_row(...)`.
+
+The daily-report-sheet config lives at `~/.config/khadang/google_daily_report.json` and Bahram supplies it once: `{"spreadsheet_id": "...", "tab": "...", "columns": [...]}`.
+
+### `outlook.py`
+
+Microsoft Graph API via MSAL (device-code flow — no redirect URI server needed). Bahram registers a public-client app on Entra (or asks Tabdeal IT to whitelist one), saves `client_id` + `tenant_id` to `~/.config/khadang/ms365_oauth.json`, runs `khadang ms365-auth` once.
+
+Exposed: `authenticate_device_code()`, `list_inbox(top, since_iso, from_address)`, `list_unread(top)`, `create_draft(to, subject, body_text, cc)`, `list_calendar_events(start_iso, end_iso, top)`, `whoami()`.
+
+**Why device code, not auth-code-flow:** the CLI has no web server. Device code prints a code, Bahram opens microsoft.com/devicelogin in any browser, pastes the code, signs in. Token persists in MSAL cache.
+
+### Failure model
+
+Both integrations should fail loudly with `IntegrationNotConfigured` if creds are missing. The CLI's `_handle_integration_error` helper catches it and prints the setup hint then exits 1 — no stack traces, no cryptic OAuth errors.
+
+If you add a new integration, follow the same pattern. Resist putting fallback "mock mode" or in-memory stubs.
+
 ## Adding a new service
 
 If you find yourself wanting to add a fifth file under `core/services/`, ask: is this **stateless computation over the model**, or is it **I/O to an external system** (GitLab, MS365, Google Drive)?

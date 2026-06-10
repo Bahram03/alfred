@@ -20,6 +20,12 @@ Terms that have a specific meaning in khadang or in Bahram's working environment
 | **Reputation north star** | Bahram's always-on `Goal(horizon='reputation')`: known for ownership, integrity, easy to work with. Used implicitly by ranking logic and explicitly in skill prompts. |
 | **The deploy gate** | Daily 11:00 architecture & deploy meeting (Sat–Tue). Every MR shipping that day must be tested, reviewed, and GitLab-approved by start. khadang surfaces gate risk aggressively in morning briefings. |
 | **State dump** | Output of `khadang state` — the canonical JSON snapshot read by Claude Code skills. Defined in `core/services/state.py`. |
+| **Project (Tabdeal sense)** | An E2E-owned initiative with milestones and a weekly sync target. Not a sprint, not a story. The work unit at Tabdeal. |
+| **E2E ownership** | The Tabdeal expectation that the project owner is accountable from inception (problem framing) to launch (post-deploy). No hand-offs mid-project. |
+| **Weekly sync** | Recurring meeting between Bahram and the project's `tech_lead` (Mohsen for squad, Amirreza for CTO-level) to review milestone progress, surface blockers, and renegotiate ETAs. The `/khadang-weekly-sync` skill preps for this. |
+| **Milestone ref** | The user-facing shorthand `<project-code>/<sequence>`, e.g. `aptos/1`. Always prefer this over numeric ids in CLI args and messages. |
+| **force (label)** | Unplanned forced work — incidents, urgent fixes, anything that wasn't on the plan. Tracking it explicitly so post-hoc Bahram can see how much of his week got eaten by it. |
+| **KLO (label)** | "Keep the lights on" — operational maintenance work outside any active project. Token rotations, runbook updates, dependency bumps, monitoring tweaks. |
 
 ## Time / schedule terms
 

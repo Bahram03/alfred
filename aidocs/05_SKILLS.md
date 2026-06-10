@@ -2,18 +2,20 @@
 
 > Skills live at `~/.claude/skills/khadang-*/SKILL.md`. They are not part of this repo's git history because they're a user-level Claude Code feature. If you change the CLI contract, also edit these.
 
-## The 8 skills (current)
+## The 10 skills (current)
 
 | Skill | When Bahram invokes it | What it does |
 |---|---|---|
 | `/khadang-brief` | "brief me", "what's on my plate", session start | Runs `khadang brief`, shows output verbatim, asks at most one follow-up question on the first AT-RISK / DO-NOW item. |
-| `/khadang-chat` | Free-form: "I told the CTO...", "Amin's blocked", "force shit happened" | Loads full state, listens, maps natural language → CLI calls, re-reads state after each batch. The default fallback skill. |
+| `/khadang-chat` | Free-form: "I told the CTO...", "Amin's blocked", "force shit happened" | Loads full state, listens, maps natural language → CLI calls, re-reads state after each batch. The default fallback skill. Contains the master natural-language → CLI mapping table. |
 | `/khadang-plan-day` | "plan my day", "what should I do today" | Fits backlog + obligations into Bahram's time blocks; proposes a schedule; applies via `reschedule`/`add`. |
 | `/khadang-end-of-day` | "wrap up", "done for today" | Asks short questions about what got done, what slipped, new commitments, who he's waiting on; updates state; previews tomorrow. |
 | `/khadang-replan` | "shit happened", "redo my week", "X slipped" | Reads state, lets Bahram explain the change, computes before/after diff, applies after approval. |
 | `/khadang-prep` | "prep me for X", "ready me for arch" | Finds the relevant `EventOccurrence`, walks through pending `PrepItem`s, drafts artifacts (questions list, doc outline). |
 | `/khadang-followup` | "follow ups", "who am I waiting on" | Walks delegations where `needs_check_in()` is True; drafts nudge messages; logs check-ins. |
 | `/khadang-draft` | "draft a message to X", "email the CTO" | Drafts a message in Bahram's voice (direct, no padding, reputation-aware), shows for approval. |
+| `/khadang-weekly-sync` | "weekly sync prep", "sync with Mohsen", "weekly update" | Per-project status synthesis for the Tabdeal weekly sync: open milestones, progress, commitments at risk, force/klo time tax. Outputs markdown for Teams. |
+| `/khadang-inbox` | "process inbox", "check email" | Triages Outlook unread mail (key senders first) and translates into commitments / delegations / notes. Drafts replies to Outlook drafts folder. Requires `khadang ms365-auth`. |
 
 ## How a skill talks to khadang
 

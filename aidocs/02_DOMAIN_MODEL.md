@@ -5,6 +5,33 @@
 ## Entity map (relationships)
 
 ```
+       ┌─────────────────────────────────────────────────────┐
+       │  Project          (Tabdeal E2E-ownership unit)      │
+       │  code, owner→Person, tech_lead→Person, status,      │
+       │  target_finish_at                                   │
+       └─────────────────────────────────────────────────────┘
+                                ▲
+                                │ project (CASCADE)
+                                │
+       ┌─────────────────────────────────────────────────────┐
+       │  Milestone   sequence, target_at, status            │
+       │  ref shorthand: "<project.code>/<sequence>"         │
+       └─────────────────────────────────────────────────────┘
+              ▲           ▲           ▲
+              │           │           │
+              │milestone  │milestone  │milestone
+              │ (SET_NULL)│ (SET_NULL)│ (SET_NULL)
+              │           │           │
+       ┌──────┴──┐ ┌──────┴──────┐ ┌──┴──────┐
+       │  Task   │ │ Delegation  │ │Commitment│
+       └─────────┘ └─────────────┘ └──────────┘
+
+       ┌─────────────────┐
+       │     Label       │  M2M with Task: force / klo / learning /
+       │ name (slug),    │  biz / infra / review (+ custom)
+       │ color, desc     │
+       └─────────────────┘
+
                               ┌────────────────┐
                               │     Goal       │  always-on / week / month /
                               │ (no FKs)       │  quarter / half / year /
@@ -64,6 +91,37 @@
 ```
 
 ## Per-entity notes
+
+### Project (Tabdeal-style)
+
+Bahram's work at Tabdeal is **project-based with end-to-end ownership** — no sprints. Each `Project` is one initiative he owns, syncs weekly with `tech_lead` (Mohsen for squad work, Amirreza for CTO-level), and ships against committed milestone dates.
+
+- `code` is a unique slug for CLI reference (`aptos`, `wallet-redesign`). Keep short.
+- `owner` is usually `Person(is_self=True)` (Bahram). E2E ownership means Bahram is accountable from inception to launch.
+- `tech_lead` is the weekly sync target. Not the same as `owner` — Bahram owns, the tech lead reviews and unblocks.
+- `status='paused'` is for project deliberately on hold (waiting on infra, dependency, decision). Different from `dropped` which means cancelled.
+- `progress()` returns `(done_milestones, total_milestones)` — the headline metric for weekly sync.
+
+### Milestone
+
+A committed deadline-bearing chunk of a project. Has a `target_at` date which **was discussed and agreed with the tech lead at the weekly sync**. Slipping it requires renegotiation, same reputation contract as a `Commitment`.
+
+- `sequence` orders milestones within a project (1, 2, 3, ...). The CLI shorthand `<project-code>/<sequence>` (e.g. `aptos/1`) is the canonical user-facing reference. The DB id is internal.
+- `status='at_risk'` is a manual flag Bahram sets when he realizes a milestone is in trouble *before* the deadline. The briefing also auto-treats milestones within 3 days as visually at-risk regardless of status, but the explicit `at_risk` value lets him over-mark earlier.
+- `days_until_target()` returns int (negative for overdue), used by the briefing renderer.
+
+### Label
+
+Tags for `Task` that don't belong to a milestone (or coexist with one). Bahram's vocabulary:
+
+- **force** — unplanned forced work (incidents, urgent fixes). High-frequency = signal of unstable systems.
+- **klo** — keep the lights on; operational maintenance.
+- **learning** — skill / exploration / R&D.
+- **biz** — business / non-technical work.
+- **infra** — infrastructure / DevOps work.
+- **review** — code or design review for others (distinct from `ReviewRequest`; this is a Task-side label for time spent reviewing).
+
+Labels are M2M on `Task` only (not Delegation/Commitment/etc — those have `milestone` for project-anchoring). Future: weekly/monthly analytics on time-by-label.
 
 ### Person
 
