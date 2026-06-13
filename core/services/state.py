@@ -23,6 +23,7 @@ from core.models import (
     ReviewRequest,
     Task,
 )
+from core.services.briefing import build_week_schedule
 
 
 def dump_state(days_ahead: int = 7, days_back: int = 7) -> dict:
@@ -84,6 +85,10 @@ def dump_state(days_ahead: int = 7, days_back: int = 7) -> dict:
                 'related_person'
             )[:50]
         ],
+        'week_schedule': build_week_schedule(now.date()),
+        'tasks_unscheduled_count': Task.objects.exclude(
+            status__in=['done', 'abandoned']
+        ).filter(scheduled_for__isnull=True).count(),
     }
 
 

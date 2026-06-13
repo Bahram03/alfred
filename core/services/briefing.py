@@ -6,8 +6,9 @@ The briefing is a plain dict so it can be:
   - fed into a Markdown report
 """
 
+from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from django.utils import timezone
@@ -28,6 +29,9 @@ from core.services.scheduler import ensure_today_and_tomorrow, is_workday
 URGENCY_WEIGHT = {'urgent': 4, 'high': 3, 'med': 2, 'low': 1}
 PRIORITY_WEIGHT = {'urgent': 4, 'high': 3, 'med': 2, 'low': 1}
 
+DAY_HEAVY_MINUTES = 360
+DAY_OVERLOAD_MINUTES = 480
+
 
 @dataclass
 class Briefing:
@@ -44,6 +48,8 @@ class Briefing:
     commitments_open: list[dict] = field(default_factory=list)
     milestones_near: list[dict] = field(default_factory=list)
     goals: list[dict] = field(default_factory=list)
+    week_schedule: list[dict] = field(default_factory=list)
+    unscheduled_open_tasks: int = 0
     suggestion: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -61,6 +67,8 @@ class Briefing:
             'commitments_open': self.commitments_open,
             'milestones_near': self.milestones_near,
             'goals': self.goals,
+            'week_schedule': self.week_schedule,
+            'unscheduled_open_tasks': self.unscheduled_open_tasks,
             'suggestion': self.suggestion,
         }
 
@@ -226,9 +234,76 @@ def build_briefing() -> Briefing:
         for g in Goal.objects.filter(is_active=True)
     ]
 
+    b.week_schedule = build_week_schedule(today)
+    b.unscheduled_open_tasks = Task.objects.exclude(
+        status__in=['done', 'abandoned']
+    ).filter(scheduled_for__isnull=True).count()
+
     b.suggestion = _compose_suggestion(b)
 
     return b
+
+
+def current_work_week_dates(today: date) -> list[date]:
+    """Sat→Wed of the current work week. If today is Thu/Fri, return next week."""
+    w = today.weekday()
+    if w == 5:
+        start = today
+    elif w == 6:
+        start = today - timedelta(days=1)
+    elif w in (0, 1, 2):
+        start = today - timedelta(days=2 + w)
+    elif w == 3:
+        start = today + timedelta(days=2)
+    else:
+        start = today + timedelta(days=1)
+    return [start + timedelta(days=i) for i in range(5)]
+
+
+def build_week_schedule(today: date) -> list[dict]:
+    week_dates = current_work_week_dates(today)
+    tasks = list(
+        Task.objects.filter(scheduled_for__in=week_dates)
+        .exclude(status__in=['done', 'abandoned'])
+        .prefetch_related('labels').select_related('milestone__project')
+        .order_by('scheduled_for', '-priority', 'created_at')
+    )
+    by_day: dict[date, list[Task]] = defaultdict(list)
+    for t in tasks:
+        by_day[t.scheduled_for].append(t)
+
+    schedule = []
+    for d in week_dates:
+        day_tasks = by_day.get(d, [])
+        total = sum(t.estimated_minutes or 0 for t in day_tasks)
+        schedule.append({
+            'date': d.isoformat(),
+            'weekday': d.strftime('%a'),
+            'is_today': d == today,
+            'is_past': d < today,
+            'task_count': len(day_tasks),
+            'total_minutes': total,
+            'is_heavy': total > DAY_HEAVY_MINUTES,
+            'is_overload': total > DAY_OVERLOAD_MINUTES,
+            'tasks': [_week_task(t) for t in day_tasks],
+        })
+    return schedule
+
+
+def _week_task(t: Task) -> dict:
+    milestone_ref = (
+        f"{t.milestone.project.code}/{t.milestone.sequence}" if t.milestone else None
+    )
+    return {
+        'id': t.id,
+        'title': t.title,
+        'kind': t.kind,
+        'priority': t.priority,
+        'status': t.status,
+        'estimated_min': t.estimated_minutes,
+        'milestone_ref': milestone_ref,
+        'labels': [l.name for l in t.labels.all()],
+    }
 
 
 def _render_occurrence(o: EventOccurrence, now: datetime) -> dict:

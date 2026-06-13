@@ -42,6 +42,7 @@ khadang add "<title>" [--kind deep|review|admin|prep|followup|writing]
 khadang tasks [--status open|today|all|done]
 khadang done <task-id>
 khadang reschedule <task-id> --to <date|tomorrow|today|3d|...>
+khadang plan [--no-today] [--limit N]   # walk open tasks: commit estimate + workday per task
 
 # commitments (things Bahram promised someone)
 khadang commit "<title>" --to <name> [--by <when>] [--stakes "..."] [--source "..."]

@@ -42,6 +42,8 @@ b = build_briefing()      # Briefing dataclass, also has .to_dict()
 - `commitments_open: list[dict]` — all open commitments (renderer trims to "at risk" ones)
 - `deep_work_blocks: list[dict]`, `review_windows: list[dict]` — time-block hints
 - `goals: list[dict]` — active goals (not shown in compact renderer by default)
+- `week_schedule: list[dict]` — one entry per workday of the current Sat–Wed work week (or next week if today is Thu/Fri). Each entry: `date`, `weekday`, `is_today`, `is_past`, `task_count`, `total_minutes`, `is_heavy` (>6h), `is_overload` (>8h), `tasks: list[{id,title,kind,priority,status,estimated_min,milestone_ref,labels}]`. Built by `build_week_schedule(today)` which is also reused by `state.dump_state`.
+- `unscheduled_open_tasks: int` — count of open tasks with no `scheduled_for` — the "you still need to plan these" signal.
 - `suggestion: str` — one-line headline recommendation
 
 **The ranking heuristic** lives in `_compose_suggestion()`. Order of precedence:
@@ -69,7 +71,7 @@ payload = dump_state(days_ahead=7, days_back=7)   # plain dict, JSON-safe
 
 **Purpose:** the Claude Code skills (`/khadang-chat`, `/khadang-plan-day`, etc.) need to *see* the world before they can decide anything. `khadang state` (CLI) calls `dump_state()` and prints JSON to stdout.
 
-**Shape:** flat dict with keys `now`, `today`, `people`, `goals`, `tasks_open`, `commitments_open`, `delegations_active`, `reviews_pending`, `events_upcoming`, `prep_items_pending`, `notes_recent`. All datetime values are ISO-format with timezone offset.
+**Shape:** flat dict with keys `now`, `today`, `people`, `goals`, `projects_open`, `milestones_open`, `labels`, `tasks_open`, `commitments_open`, `delegations_active`, `reviews_pending`, `events_upcoming`, `prep_items_pending`, `notes_recent`, `week_schedule`, `tasks_unscheduled_count`. All datetime values are ISO-format with timezone offset.
 
 **Stability contract:** the skills *depend on this shape*. If you rename a key here, you must also update every `~/.claude/skills/khadang-*/SKILL.md` that references it. Bahram won't notice the breakage until a skill produces wrong CLI calls.
 

@@ -56,7 +56,13 @@ from core.models import (  # noqa: E402
     ReviewRequest,
     Task,
 )
-from core.services.briefing import build_briefing  # noqa: E402
+from core.services.briefing import (  # noqa: E402
+    DAY_HEAVY_MINUTES,
+    DAY_OVERLOAD_MINUTES,
+    PRIORITY_WEIGHT,
+    build_briefing,
+    current_work_week_dates,
+)
 from core.services.renderer import render_briefing  # noqa: E402
 from core.services.scheduler import ensure_today_and_tomorrow  # noqa: E402
 from core.services.state import dump_state  # noqa: E402
@@ -272,6 +278,233 @@ def reschedule(task_id: int, to: str = typer.Option(..., '--to')):
     t.status = 'today' if t.scheduled_for == timezone.localdate() else 'backlog'
     t.save()
     console.print(f"[green]rescheduled #{t.id} to {t.scheduled_for}[/green]")
+
+
+_DAY_NAME_TO_WEEKDAY = {
+    'mon': 0, 'tue': 1, 'wed': 2, 'thu': 3, 'fri': 4, 'sat': 5, 'sun': 6,
+}
+
+
+def _parse_workday_input(value: str, today: date) -> date | None:
+    v = value.strip().lower()
+    if v == 'today':
+        return today
+    if v == 'tomorrow':
+        return today + timedelta(days=1)
+    key = v[:3]
+    if key not in _DAY_NAME_TO_WEEKDAY:
+        return None
+    target = _DAY_NAME_TO_WEEKDAY[key]
+    for i in range(8):
+        d = today + timedelta(days=i)
+        if d.weekday() == target:
+            return d
+    return None
+
+
+def _format_minutes(total: int) -> str:
+    if total < 60:
+        return f"{total}m"
+    h, m = divmod(total, 60)
+    return f"{h}h{m:02d}m" if m else f"{h}h"
+
+
+@app.command()
+def plan(
+    include_today: bool = typer.Option(
+        True, '--today/--no-today',
+        help="Include tasks already scheduled for today in the walk-through.",
+    ),
+    limit: int = typer.Option(0, '--limit', help="Only walk through N tasks (0 = all)."),
+):
+    """Walk through open tasks; commit estimates and pick a workday for each.
+
+    For each open task in priority order khadang asks how long you think it'll
+    take and which workday you'll do it on. It pushes back when a day goes over
+    6h scheduled and warns hard when it crosses 8h. Press <Enter> to keep a
+    value, type `q` at any prompt to stop. A weekly summary is printed at the
+    end.
+    """
+    today = timezone.localdate()
+    week_dates = current_work_week_dates(today)
+
+    tasks_qs = Task.objects.exclude(status__in=['done', 'abandoned']) \
+        .prefetch_related('labels').select_related('milestone__project')
+    if not include_today:
+        tasks_qs = tasks_qs.exclude(scheduled_for=today)
+
+    tasks = sorted(
+        tasks_qs,
+        key=lambda t: (
+            -PRIORITY_WEIGHT.get(t.priority, 0),
+            t.due_at or timezone.now() + timedelta(days=365),
+            t.scheduled_for or date(9999, 1, 1),
+            t.created_at,
+        ),
+    )
+    if limit:
+        tasks = tasks[:limit]
+
+    if not tasks:
+        console.print("[dim]no open tasks — clear backlog.[/dim]")
+        return
+
+    day_totals: dict[date, int] = {d: 0 for d in week_dates}
+    for t in Task.objects.filter(scheduled_for__in=week_dates).exclude(
+        status__in=['done', 'abandoned']
+    ):
+        day_totals[t.scheduled_for] = day_totals.get(t.scheduled_for, 0) + (t.estimated_minutes or 0)
+
+    console.print(
+        f"\n[bold magenta]plan[/bold magenta] — walking {len(tasks)} open task(s) "
+        f"in priority order"
+    )
+    console.print(
+        "[dim]<Enter> keep · number=minutes · day=today|tomorrow|sat|sun|mon|tue|wed · "
+        "skip · backlog · drop · q to quit[/dim]\n"
+    )
+
+    stopped = False
+    touched = 0
+    for idx, t in enumerate(tasks, 1):
+        labels = ' '.join(f"#{l.name}" for l in t.labels.all())
+        milestone = (
+            f" [magenta]{t.milestone.project.code}/{t.milestone.sequence}[/magenta]"
+            if t.milestone else ''
+        )
+        sched_str = t.scheduled_for.strftime('%a %d %b') if t.scheduled_for else '—'
+        prio_color = {'urgent': 'bold red', 'high': 'bold yellow', 'med': 'cyan', 'low': 'dim'}.get(t.priority, '')
+
+        console.print(
+            f"[bold cyan]{idx}/{len(tasks)}[/bold cyan] "
+            f"#{t.id} [{prio_color}]{t.priority}[/{prio_color}] "
+            f"[{t.kind}]{milestone} {t.title}"
+            + (f"  [dim]{labels}[/dim]" if labels else '')
+        )
+        if t.details:
+            preview = t.details.strip().replace('\n', ' ')[:160]
+            console.print(f"   [dim]{preview}[/dim]")
+        console.print(
+            f"   [dim]current:[/dim] est=[bold]{t.estimated_minutes}m[/bold]  "
+            f"scheduled=[bold]{sched_str}[/bold]  status={t.status}"
+        )
+
+        est_in = _safe_prompt(f"   estimate (min) [{t.estimated_minutes}]")
+        if est_in is None or est_in.strip().lower() in ('q', 'quit', 'exit'):
+            stopped = True
+            break
+
+        new_est = t.estimated_minutes
+        if est_in.strip():
+            try:
+                parsed = int(est_in.strip())
+                if parsed <= 0:
+                    raise ValueError
+                new_est = parsed
+            except ValueError:
+                console.print("   [yellow]not a positive number — kept previous estimate.[/yellow]")
+
+        day_in = _safe_prompt("   when [skip]")
+        if day_in is None or day_in.strip().lower() in ('q', 'quit', 'exit'):
+            t.estimated_minutes = new_est
+            t.save()
+            touched += 1
+            stopped = True
+            break
+
+        old_sched = t.scheduled_for
+        old_est = t.estimated_minutes
+        new_sched = old_sched
+        new_status = t.status
+        action = 'kept schedule'
+
+        cmd = day_in.strip().lower()
+        if not cmd or cmd == 'skip':
+            pass
+        elif cmd == 'drop':
+            new_status = 'abandoned'
+            new_sched = None
+            action = '[red]dropped[/red]'
+        elif cmd == 'backlog':
+            new_sched = None
+            new_status = 'backlog'
+            action = 'moved to backlog'
+        else:
+            parsed_day = _parse_workday_input(cmd, today)
+            if parsed_day is None:
+                console.print(f"   [yellow]unknown day '{day_in.strip()}' — kept previous.[/yellow]")
+            else:
+                new_sched = parsed_day
+                new_status = 'today' if parsed_day == today else 'backlog'
+                action = f"→ {parsed_day.strftime('%a %d %b')}"
+
+        if old_sched in day_totals:
+            day_totals[old_sched] = max(0, day_totals[old_sched] - (old_est or 0))
+        if new_sched in day_totals:
+            day_totals[new_sched] = day_totals.get(new_sched, 0) + new_est
+
+        t.estimated_minutes = new_est
+        t.scheduled_for = new_sched
+        t.status = new_status
+        t.save()
+        touched += 1
+
+        load_note = ''
+        if new_sched in day_totals:
+            load = day_totals[new_sched]
+            tag = ''
+            if load > DAY_OVERLOAD_MINUTES:
+                tag = ' [bold red](overload)[/bold red]'
+            elif load > DAY_HEAVY_MINUTES:
+                tag = ' [yellow](heavy)[/yellow]'
+            load_note = f"  [dim]{new_sched.strftime('%a')} now {_format_minutes(load)}{tag}[/dim]"
+
+        console.print(f"   [green]{action}, est={new_est}m[/green]{load_note}\n")
+
+        if new_sched in day_totals and day_totals[new_sched] > DAY_OVERLOAD_MINUTES:
+            console.print(
+                f"   [bold red]⚠ {new_sched.strftime('%a %d %b')} is over 8h scheduled. "
+                f"Push something out before continuing.[/bold red]\n"
+            )
+
+    console.print()
+    console.print(f"[bold magenta]week summary[/bold magenta]  [dim]{touched} task(s) updated"
+                  + (', stopped early' if stopped else '') + "[/dim]")
+    for d in week_dates:
+        load = day_totals.get(d, 0)
+        scheduled = list(
+            Task.objects.filter(scheduled_for=d)
+            .exclude(status__in=['done', 'abandoned'])
+        )
+        marker = ''
+        if d == today:
+            marker = ' [bold cyan](today)[/bold cyan]'
+        if not scheduled:
+            console.print(f"  [dim]{d.strftime('%a %d %b')}  empty[/dim]{marker}")
+            continue
+        tag = ''
+        if load > DAY_OVERLOAD_MINUTES:
+            tag = ' [bold red](overload)[/bold red]'
+        elif load > DAY_HEAVY_MINUTES:
+            tag = ' [yellow](heavy)[/yellow]'
+        console.print(
+            f"  {d.strftime('%a %d %b')}  {len(scheduled)} task(s) · "
+            f"{_format_minutes(load)}{tag}{marker}"
+        )
+
+    unscheduled = Task.objects.exclude(status__in=['done', 'abandoned']).filter(
+        scheduled_for__isnull=True
+    ).count()
+    if unscheduled:
+        console.print(f"\n[dim]{unscheduled} task(s) still unscheduled — run `khadang plan` again.[/dim]")
+
+
+def _safe_prompt(text: str) -> str | None:
+    try:
+        return typer.prompt(text, default='', show_default=False)
+    except (KeyboardInterrupt, EOFError):
+        console.print()
+        return None
 
 
 @app.command()

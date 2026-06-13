@@ -43,6 +43,8 @@ def render_briefing(briefing, console: Console | None = None):
     if b.get('milestones_near'):
         _section(console, b['milestones_near'], '🎯 MILESTONES', 'bold magenta', _line_milestone)
 
+    _week_section(console, b)
+
     _time_blocks_line(console, b)
 
 
@@ -174,6 +176,46 @@ def _risky_commitments(b):
         if delta_h <= 72:
             out.append(c)
     return out
+
+
+def _week_section(console, b):
+    week = b.get('week_schedule') or []
+    unscheduled = b.get('unscheduled_open_tasks', 0)
+    if not week and not unscheduled:
+        return
+    console.print()
+    title = '📆 WEEK'
+    if unscheduled:
+        title += f"  [dim]({unscheduled} unscheduled)[/dim]"
+    console.print(f"[bold magenta]{title}[/bold magenta]")
+    for day in week:
+        console.print(f"  {_line_week_day(day)}")
+
+
+def _line_week_day(day):
+    d = datetime.fromisoformat(day['date']).date()
+    label = d.strftime('%a %d %b')
+    count = day['task_count']
+    total = day['total_minutes']
+    marker = ''
+    if day['is_today']:
+        marker = ' [bold cyan]← today[/bold cyan]'
+    elif day['is_past']:
+        label = f"[dim]{label}[/dim]"
+
+    if not count:
+        return f"{label}  [dim]— empty[/dim]{marker}"
+
+    suffix = ''
+    if day['is_overload']:
+        suffix = ' [bold red](overload)[/bold red]'
+    elif day['is_heavy']:
+        suffix = ' [yellow](heavy)[/yellow]'
+
+    return (
+        f"{label}  {count} task{'s' if count != 1 else ''} · "
+        f"{_dur(total)}{suffix}{marker}"
+    )
 
 
 def _time_blocks_line(console, b):

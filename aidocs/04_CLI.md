@@ -58,7 +58,24 @@ khadang add "<title>"
 khadang done <task-id>                             # mark task done
 khadang tasks [--status open|today|all|done]
 khadang reschedule <task-id> --to <when>
+
+khadang plan                                       # interactive week-planner
+  [--no-today]                                     # skip tasks already on today
+  [--limit N]                                      # only walk first N tasks
 ```
+
+`plan` walks every open task in priority order. For each task it shows the
+current estimate, scheduled day, and details, then asks two questions:
+
+1. **estimate (min)** — `<Enter>` keeps current; a positive integer overwrites.
+2. **when** — `<Enter>`/`skip` keeps; `today` / `tomorrow` / `sat|sun|mon|tue|wed`
+   schedules on the next occurrence of that workday; `backlog` clears the
+   schedule; `drop` sets status to `abandoned`; `q` quits early.
+
+A running per-day total is shown after each schedule change. Going above 6h
+flags `(heavy)`; above 8h flags `(overload)` and prints a hard warning urging
+Bahram to push something out before continuing. A weekly summary (Sat–Wed
+totals + unscheduled count) prints at the end.
 
 ### Commitments (things you promised)
 
