@@ -1,86 +1,22 @@
 from django.contrib import admin
 
-from .models import (
-    Commitment,
-    Delegation,
-    EventOccurrence,
-    Goal,
-    Label,
-    Milestone,
-    Note,
-    Person,
-    PrepItem,
-    PrepRule,
-    Project,
-    RecurringEvent,
-    ReviewRequest,
-    Task,
-)
-
-
-@admin.register(Person)
-class PersonAdmin(admin.ModelAdmin):
-    list_display = ('name', 'role', 'squad', 'channel', 'is_active', 'is_self')
-    search_fields = ('name', 'role', 'squad')
+from .models import BrainCapture, DailyPlan, Goal, Label, Milestone, PlanItem, Project, Task
 
 
 @admin.register(Goal)
 class GoalAdmin(admin.ModelAdmin):
-    list_display = ('title', 'horizon', 'is_active', 'due_at')
+    list_display = ('title', 'horizon', 'weight', 'is_active', 'due_at')
     list_filter = ('horizon', 'is_active')
-
-
-class PrepRuleInline(admin.TabularInline):
-    model = PrepRule
-    extra = 1
-
-
-@admin.register(RecurringEvent)
-class RecurringEventAdmin(admin.ModelAdmin):
-    list_display = ('name', 'weekdays', 'start_time', 'duration_minutes', 'importance', 'is_active')
-    inlines = [PrepRuleInline]
-
-
-@admin.register(EventOccurrence)
-class EventOccurrenceAdmin(admin.ModelAdmin):
-    list_display = ('title', 'start_at', 'status')
-    list_filter = ('status',)
-    date_hierarchy = 'start_at'
-
-
-@admin.register(PrepItem)
-class PrepItemAdmin(admin.ModelAdmin):
-    list_display = ('title', 'occurrence', 'due_at', 'status', 'is_blocking')
-    list_filter = ('status', 'is_blocking')
-
-
-@admin.register(Commitment)
-class CommitmentAdmin(admin.ModelAdmin):
-    list_display = ('title', 'to_person', 'due_at', 'status')
-    list_filter = ('status',)
-
-
-@admin.register(Delegation)
-class DelegationAdmin(admin.ModelAdmin):
-    list_display = ('title', 'to_person', 'due_at', 'status', 'last_check_in_at')
-    list_filter = ('status',)
-
-
-@admin.register(ReviewRequest)
-class ReviewRequestAdmin(admin.ModelAdmin):
-    list_display = ('title', 'author', 'urgency', 'needed_by', 'status')
-    list_filter = ('status', 'urgency')
 
 
 class MilestoneInline(admin.TabularInline):
     model = Milestone
     extra = 0
-    fields = ('sequence', 'name', 'target_at', 'status', 'completed_at')
 
 
 @admin.register(Project)
 class ProjectAdmin(admin.ModelAdmin):
-    list_display = ('code', 'name', 'owner', 'tech_lead', 'status', 'target_finish_at')
+    list_display = ('code', 'name', 'goal', 'status', 'target_finish_at')
     list_filter = ('status',)
     search_fields = ('name', 'code')
     inlines = [MilestoneInline]
@@ -97,14 +33,31 @@ class LabelAdmin(admin.ModelAdmin):
     list_display = ('name', 'description', 'color')
 
 
+@admin.register(BrainCapture)
+class BrainCaptureAdmin(admin.ModelAdmin):
+    list_display = ('title', 'topic', 'source', 'collected_on', 'exported_at')
+    list_filter = ('topic', 'exported_at')
+
+
 @admin.register(Task)
 class TaskAdmin(admin.ModelAdmin):
-    list_display = ('title', 'kind', 'priority', 'status', 'milestone', 'scheduled_for', 'due_at')
-    list_filter = ('status', 'kind', 'priority', 'labels')
+    list_display = ('title', 'kind', 'priority', 'impact', 'status', 'milestone', 'scheduled_for', 'due_at')
+    list_filter = ('status', 'kind', 'priority', 'impact', 'labels')
     filter_horizontal = ('labels',)
 
 
-@admin.register(Note)
-class NoteAdmin(admin.ModelAdmin):
-    list_display = ('title', 'related_person', 'created_at')
-    search_fields = ('title', 'body')
+class PlanItemInline(admin.TabularInline):
+    model = PlanItem
+    extra = 0
+
+
+@admin.register(DailyPlan)
+class DailyPlanAdmin(admin.ModelAdmin):
+    list_display = ('date', 'status', 'focus', 'capacity_minutes', 'activated_at')
+    inlines = [PlanItemInline]
+
+
+@admin.register(PlanItem)
+class PlanItemAdmin(admin.ModelAdmin):
+    list_display = ('task', 'plan', 'start_at', 'end_at', 'status', 'check_in_at')
+    list_filter = ('status',)

@@ -1,33 +1,9 @@
-"""alfred domain model.
+"""The compact operational model behind Alfred's planning loop."""
 
-The model is built around a single owner (Bahram) and the work he must stay on top of:
-people he works with, recurring meetings, commitments he made, delegations he gave out,
-review requests he owes, ad-hoc tasks, and notes from conversations.
-"""
+from datetime import timedelta
 
 from django.db import models
 from django.utils import timezone
-
-
-class Person(models.Model):
-    name = models.CharField(max_length=120)
-    role = models.CharField(max_length=160, blank=True)
-    squad = models.CharField(max_length=80, blank=True)
-    channel = models.CharField(
-        max_length=200,
-        blank=True,
-        help_text="How to reach: e.g. 'Telegram @amin', 'Teams: a.najjari', 'email'",
-    )
-    notes = models.TextField(blank=True)
-    is_self = models.BooleanField(default=False)
-    is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['name']
-
-    def __str__(self):
-        return self.name
 
 
 class Goal(models.Model):
@@ -43,12 +19,13 @@ class Goal(models.Model):
     title = models.CharField(max_length=200)
     body = models.TextField(blank=True)
     horizon = models.CharField(max_length=20, choices=HORIZON_CHOICES)
+    weight = models.PositiveSmallIntegerField(default=3, help_text='1=useful, 5=north star')
     is_active = models.BooleanField(default=True)
     due_at = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['horizon', '-created_at']
+        ordering = ['-weight', 'due_at', '-created_at']
 
     def __str__(self):
         return f"[{self.get_horizon_display()}] {self.title}"
@@ -68,13 +45,8 @@ class Project(models.Model):
         help_text="Short slug for CLI reference, e.g. 'aptos', 'wallet-redesign'",
     )
     description = models.TextField(blank=True)
-    owner = models.ForeignKey(
-        Person, on_delete=models.PROTECT, related_name='projects_owned',
-        help_text="E2E owner. Usually Bahram (is_self=True).",
-    )
-    tech_lead = models.ForeignKey(
-        Person, on_delete=models.PROTECT, related_name='projects_led',
-        help_text="Weekly sync target — Mohsen for squad work, Amirreza for CTO-level.",
+    goal = models.ForeignKey(
+        Goal, on_delete=models.SET_NULL, null=True, blank=True, related_name='projects'
     )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     started_at = models.DateField(null=True, blank=True)
@@ -87,17 +59,15 @@ class Project(models.Model):
         indexes = [models.Index(fields=['status'])]
 
     def __str__(self):
-        return f"{self.code} — {self.name}"
+        return f"{self.code} - {self.name}"
 
     def open_milestones(self):
         return self.milestones.exclude(status__in=['done', 'dropped'])
 
     def progress(self):
         total = self.milestones.count()
-        if not total:
-            return (0, 0)
         done = self.milestones.filter(status='done').count()
-        return (done, total)
+        return done, total
 
 
 class Milestone(models.Model):
@@ -109,16 +79,12 @@ class Milestone(models.Model):
         ('dropped', 'Dropped'),
     ]
 
-    project = models.ForeignKey(
-        Project, on_delete=models.CASCADE, related_name='milestones'
-    )
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='milestones')
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
-    sequence = models.PositiveSmallIntegerField(
-        default=1, help_text="Order within project (1 = first)"
-    )
+    sequence = models.PositiveSmallIntegerField(default=1, help_text='Order within project (1 = first)')
     target_at = models.DateField(
-        null=True, blank=True, help_text="Committed deadline shared with tech lead"
+        null=True, blank=True, help_text='Committed deadline shared with tech lead'
     )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
     completed_at = models.DateField(null=True, blank=True)
@@ -142,7 +108,7 @@ class Label(models.Model):
     description = models.CharField(max_length=200, blank=True)
     color = models.CharField(
         max_length=20, default='cyan',
-        help_text="Rich color for the renderer (e.g. red, yellow, cyan, magenta)",
+        help_text='Rich color for the renderer (e.g. red, yellow, cyan, magenta)',
     )
 
     class Meta:
@@ -152,246 +118,40 @@ class Label(models.Model):
         return self.name
 
 
-class RecurringEvent(models.Model):
-    name = models.CharField(max_length=120)
-    description = models.TextField(blank=True)
-    weekdays = models.CharField(
-        max_length=20,
-        help_text="Comma-separated weekday numbers (Mon=0..Sun=6). E.g. '5,6,0,1,2' for Sat-Wed",
-    )
-    start_time = models.TimeField()
-    duration_minutes = models.PositiveIntegerField(default=30)
-    is_active = models.BooleanField(default=True)
-    importance = models.PositiveSmallIntegerField(
-        default=3,
-        help_text="1=low ... 5=cannot-miss",
-    )
-
-    class Meta:
-        ordering = ['start_time']
-
-    def __str__(self):
-        return self.name
-
-    def weekday_set(self):
-        return {int(x) for x in self.weekdays.split(',') if x.strip()}
-
-    def occurs_on(self, date):
-        return date.weekday() in self.weekday_set()
-
-
-class PrepRule(models.Model):
-    event = models.ForeignKey(
-        RecurringEvent, on_delete=models.CASCADE, related_name='prep_rules'
-    )
+class BrainCapture(models.Model):
     title = models.CharField(max_length=200)
-    description = models.TextField(blank=True)
-    minutes_before = models.PositiveIntegerField(
-        help_text="Must be satisfied this many minutes before the event starts"
-    )
-    is_blocking = models.BooleanField(
-        default=True,
-        help_text="If True, an unmet prep item gets surfaced loudly in the briefing",
-    )
-
-    class Meta:
-        ordering = ['-minutes_before']
-
-    def __str__(self):
-        return f"{self.event.name} :: {self.title}"
-
-
-class EventOccurrence(models.Model):
-    STATUS_CHOICES = [
-        ('scheduled', 'Scheduled'),
-        ('done', 'Done'),
-        ('skipped', 'Skipped'),
-        ('cancelled', 'Cancelled'),
-    ]
-
-    recurring = models.ForeignKey(
-        RecurringEvent,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='occurrences',
-    )
-    title = models.CharField(max_length=200)
-    start_at = models.DateTimeField()
-    end_at = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled')
-    notes = models.TextField(blank=True)
-    attendees = models.ManyToManyField(Person, blank=True, related_name='events')
+    body = models.TextField()
+    topic = models.SlugField(max_length=60, default='inbox')
+    source = models.CharField(max_length=200, default='Alfred conversation capture')
+    collected_on = models.DateField(default=timezone.localdate)
+    raw_path = models.CharField(max_length=500, blank=True)
+    exported_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['start_at']
-        indexes = [models.Index(fields=['start_at'])]
+        ordering = ['created_at']
 
     def __str__(self):
-        return f"{self.title} @ {self.start_at:%Y-%m-%d %H:%M}"
-
-
-class PrepItem(models.Model):
-    STATUS_CHOICES = [
-        ('pending', 'Pending'),
-        ('done', 'Done'),
-        ('waived', 'Waived'),
-    ]
-
-    occurrence = models.ForeignKey(
-        EventOccurrence, on_delete=models.CASCADE, related_name='prep_items'
-    )
-    rule = models.ForeignKey(
-        PrepRule, on_delete=models.SET_NULL, null=True, blank=True
-    )
-    title = models.CharField(max_length=200)
-    due_at = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
-    notes = models.TextField(blank=True)
-    is_blocking = models.BooleanField(default=True)
-    completed_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        ordering = ['due_at']
-
-    def __str__(self):
-        return f"[{self.occurrence.title}] {self.title}"
-
-
-class Commitment(models.Model):
-    STATUS_CHOICES = [
-        ('open', 'Open'),
-        ('delivered', 'Delivered'),
-        ('dropped', 'Dropped'),
-        ('renegotiated', 'Renegotiated'),
-    ]
-
-    title = models.CharField(max_length=200)
-    details = models.TextField(blank=True)
-    to_person = models.ForeignKey(
-        Person, on_delete=models.PROTECT, related_name='commitments_to'
-    )
-    due_at = models.DateTimeField(null=True, blank=True)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
-    stakes = models.TextField(
-        blank=True,
-        help_text="Why this matters; reputation cost if missed",
-    )
-    source = models.CharField(
-        max_length=200, blank=True, help_text="Where committed (meeting/Slack/Telegram/etc.)"
-    )
-    milestone = models.ForeignKey(
-        Milestone, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='commitments',
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-    delivered_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        ordering = ['due_at', '-created_at']
-
-    def __str__(self):
-        return f"{self.title} -> {self.to_person.name}"
-
-
-class Delegation(models.Model):
-    STATUS_CHOICES = [
-        ('open', 'Open'),
-        ('in_progress', 'In Progress'),
-        ('blocked', 'Blocked'),
-        ('done', 'Done'),
-        ('dropped', 'Dropped'),
-    ]
-
-    title = models.CharField(max_length=200)
-    details = models.TextField(blank=True)
-    to_person = models.ForeignKey(
-        Person, on_delete=models.PROTECT, related_name='delegations_received'
-    )
-    requested_at = models.DateTimeField(auto_now_add=True)
-    due_at = models.DateTimeField(null=True, blank=True)
-    check_in_every_days = models.PositiveSmallIntegerField(default=2)
-    last_check_in_at = models.DateTimeField(null=True, blank=True)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
-    related_commitment = models.ForeignKey(
-        Commitment,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='delegations',
-    )
-    milestone = models.ForeignKey(
-        Milestone, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='delegations',
-    )
-
-    class Meta:
-        ordering = ['due_at', 'requested_at']
-
-    def __str__(self):
-        return f"{self.title} -> {self.to_person.name}"
-
-    def days_since_check_in(self):
-        anchor = self.last_check_in_at or self.requested_at
-        return (timezone.now() - anchor).days
-
-    def needs_check_in(self):
-        if self.status not in ('open', 'in_progress', 'blocked'):
-            return False
-        return self.days_since_check_in() >= self.check_in_every_days
-
-
-class ReviewRequest(models.Model):
-    STATUS_CHOICES = [
-        ('pending', 'Pending'),
-        ('in_progress', 'In Progress'),
-        ('done', 'Done'),
-        ('declined', 'Declined'),
-    ]
-    URGENCY_CHOICES = [
-        ('low', 'Low'),
-        ('med', 'Medium'),
-        ('high', 'High'),
-        ('urgent', 'Urgent (deploy today)'),
-    ]
-
-    title = models.CharField(max_length=200)
-    description = models.TextField(blank=True)
-    author = models.ForeignKey(
-        Person, on_delete=models.PROTECT, related_name='review_requests_authored'
-    )
-    mr_url = models.URLField(blank=True)
-    requested_at = models.DateTimeField(auto_now_add=True)
-    needed_by = models.DateTimeField(null=True, blank=True)
-    urgency = models.CharField(max_length=20, choices=URGENCY_CHOICES, default='med')
-    estimated_minutes = models.PositiveIntegerField(default=20)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
-    completed_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        ordering = ['-urgency', 'needed_by', 'requested_at']
-
-    def __str__(self):
-        return f"review: {self.title} (by {self.author.name})"
+        return self.title
 
 
 class Task(models.Model):
     STATUS_CHOICES = [
         ('backlog', 'Backlog'),
-        ('today', 'Planned for today'),
+        ('planned', 'Planned'),
         ('in_progress', 'In progress'),
         ('blocked', 'Blocked'),
         ('done', 'Done'),
-        ('abandoned', 'Abandoned'),
+        ('dropped', 'Dropped'),
     ]
     KIND_CHOICES = [
         ('deep', 'Deep work'),
-        ('review', 'Code review'),
-        ('admin', 'Admin / chores'),
-        ('prep', 'Meeting prep'),
+        ('review', 'Review'),
+        ('admin', 'Admin'),
+        ('prep', 'Preparation'),
         ('followup', 'Follow-up'),
-        ('writing', 'Writing / docs'),
+        ('writing', 'Writing'),
+        ('learning', 'Learning'),
     ]
     PRIORITY_CHOICES = [
         ('low', 'Low'),
@@ -399,62 +159,171 @@ class Task(models.Model):
         ('high', 'High'),
         ('urgent', 'Urgent'),
     ]
+    IMPACT_CHOICES = [
+        ('low', 'Low'),
+        ('med', 'Medium'),
+        ('high', 'High'),
+    ]
 
     title = models.CharField(max_length=200)
     details = models.TextField(blank=True)
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default='deep')
     priority = models.CharField(max_length=20, choices=PRIORITY_CHOICES, default='med')
+    impact = models.CharField(max_length=20, choices=IMPACT_CHOICES, default='med')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='backlog')
     estimated_minutes = models.PositiveIntegerField(default=30)
     due_at = models.DateTimeField(null=True, blank=True)
     scheduled_for = models.DateField(null=True, blank=True)
-    related_occurrence = models.ForeignKey(
-        EventOccurrence,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='tasks',
-    )
-    related_commitment = models.ForeignKey(
-        Commitment,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='tasks',
+    goal = models.ForeignKey(
+        Goal, on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks'
     )
     milestone = models.ForeignKey(
-        Milestone, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='tasks',
+        Milestone, on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks'
     )
     labels = models.ManyToManyField(Label, blank=True, related_name='tasks')
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        ordering = ['scheduled_for', '-priority', 'created_at']
+        ordering = ['scheduled_for', '-priority', 'due_at', 'created_at']
+        indexes = [models.Index(fields=['status', 'scheduled_for'], name='core_task_status_sched_idx')]
 
     def __str__(self):
         return self.title
 
+    @property
+    def strategic_goal(self):
+        if self.goal:
+            return self.goal
+        if self.milestone and self.milestone.project.goal:
+            return self.milestone.project.goal
+        return None
 
-class Note(models.Model):
-    title = models.CharField(max_length=200, blank=True)
-    body = models.TextField()
-    tags = models.JSONField(default=list, blank=True)
-    related_person = models.ForeignKey(
-        Person, on_delete=models.SET_NULL, null=True, blank=True, related_name='journal'
-    )
-    related_occurrence = models.ForeignKey(
-        EventOccurrence,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='journal',
-    )
+    def close(self, status: str):
+        if status not in ('done', 'dropped'):
+            raise ValueError('Task can only close as done or dropped.')
+        now = timezone.now()
+        plan_ids = list(
+            self.plan_items.filter(status__in=['planned', 'in_progress', 'blocked']).values_list('plan_id', flat=True)
+        )
+        item_status = 'done' if status == 'done' else 'skipped'
+        self.plan_items.filter(status__in=['planned', 'in_progress', 'blocked']).update(
+            status=item_status,
+            status_note='Task completed directly.' if status == 'done' else 'Task dropped.',
+            completed_at=now if status == 'done' else None,
+        )
+        self.status = status
+        self.scheduled_for = None if status == 'dropped' else self.scheduled_for
+        self.completed_at = now if status == 'done' else None
+        self.save()
+        for plan in DailyPlan.objects.filter(id__in=plan_ids):
+            if not plan.items.filter(status__in=['planned', 'in_progress']).exists():
+                plan.status = 'closed'
+                plan.closed_at = now
+                plan.save()
+
+
+class DailyPlan(models.Model):
+    STATUS_CHOICES = [
+        ('draft', 'Draft'),
+        ('active', 'Active'),
+        ('closed', 'Closed'),
+    ]
+
+    date = models.DateField(unique=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    capacity_minutes = models.PositiveIntegerField(default=300)
+    focus = models.CharField(max_length=240, blank=True)
+    strategy = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    activated_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        ordering = ['-created_at']
+        ordering = ['-date']
 
     def __str__(self):
-        return self.title or self.body[:60]
+        return f"{self.date}: {self.focus or self.status}"
+
+    @property
+    def planned_minutes(self):
+        cached = getattr(self, '_prefetched_objects_cache', {}).get('items')
+        items = cached if cached is not None else self.items.all()
+        return sum(item.planned_minutes for item in items if item.status != 'skipped')
+
+
+class PlanItem(models.Model):
+    STATUS_CHOICES = [
+        ('planned', 'Planned'),
+        ('in_progress', 'In progress'),
+        ('done', 'Done'),
+        ('blocked', 'Blocked'),
+        ('slipped', 'Slipped'),
+        ('skipped', 'Skipped'),
+    ]
+
+    plan = models.ForeignKey(DailyPlan, on_delete=models.CASCADE, related_name='items')
+    task = models.ForeignKey(Task, on_delete=models.PROTECT, related_name='plan_items')
+    position = models.PositiveSmallIntegerField()
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField()
+    check_in_at = models.DateTimeField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='planned')
+    rationale = models.CharField(max_length=300, blank=True)
+    status_note = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['start_at', 'position']
+        indexes = [models.Index(fields=['status', 'check_in_at'], name='core_planit_status_check_idx')]
+
+    def __str__(self):
+        return f"{self.start_at:%H:%M} {self.task.title}"
+
+    @property
+    def planned_minutes(self):
+        return int((self.end_at - self.start_at).total_seconds() / 60)
+
+    def needs_check_in(self, now=None):
+        now = now or timezone.now()
+        return self.status in ('planned', 'in_progress') and self.check_in_at <= now
+
+    def report(self, status: str, note: str = '', rescheduled_for=None):
+        if self.status in ('done', 'slipped', 'skipped'):
+            raise ValueError(f"Plan item is already {self.status} and cannot be updated again.")
+        now = timezone.now()
+        if status == 'done':
+            self.status = 'done'
+            self.completed_at = now
+            self.task.status = 'done'
+            self.task.completed_at = now
+        elif status == 'working':
+            self.status = 'in_progress'
+            self.check_in_at = now + timedelta(minutes=45)
+            self.completed_at = None
+            self.task.status = 'in_progress'
+            self.task.completed_at = None
+        elif status == 'blocked':
+            self.status = 'blocked'
+            self.task.status = 'blocked'
+        elif status == 'slipped':
+            self.status = 'slipped'
+            self.task.status = 'planned' if rescheduled_for else 'backlog'
+            self.task.scheduled_for = rescheduled_for
+        else:
+            raise ValueError('Status must be done, working, blocked, or slipped.')
+
+        self.status_note = note
+        self.save()
+        self.task.save()
+        if status == 'working':
+            self.plan.status = 'active'
+            self.plan.closed_at = None
+            self.plan.save()
+        if not self.plan.items.filter(status__in=['planned', 'in_progress']).exists():
+            self.plan.status = 'closed'
+            self.plan.closed_at = now
+            self.plan.save()

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["AGENTS.md"],
+  "skills": {
+    "paths": [".agents/skills"]
+  },
+  "references": {
+    "second-brain": {
+      "path": "~/second-brain",
+      "description": "Bahram's durable raw sources and compiled knowledge wiki. Search it for historical context and maintain it after captures."
+    }
+  }
+}
