@@ -4,6 +4,7 @@
 
 ```text
 alfred
+alfred doctor
 alfred brief
 alfred state [--out -|PATH]
 alfred plan-day [--when today] [--capacity 300]
@@ -13,6 +14,9 @@ alfred update ITEM --status done|working|blocked|slipped [--to DATE] [--note TEX
 ```
 
 `state` exposes `now`, `today`, `goals`, `projects`, `milestones`, `labels`, `tasks`, `recently_completed`, `plans`, `checkins_due`, `recommendations`, and `second_brain`. Treat those keys as the agent API.
+
+`doctor` checks local configuration, database connectivity, pending migrations,
+the second-brain structure, installed agent CLIs, and the global launcher.
 
 ## Tasks
 

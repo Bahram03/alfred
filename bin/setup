@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DETECTED_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ALFRED_HOME="$DETECTED_HOME"
+ALFRED_CONFIG_DIR="${ALFRED_CONFIG_DIR:-$HOME/.config/alfred}"
+ALFRED_BIN_DIR="${ALFRED_BIN_DIR:-$HOME/.local/bin}"
+ALFRED_SECOND_BRAIN="${ALFRED_SECOND_BRAIN:-$HOME/second-brain}"
+MODE="postgres"
+AGENT="${ALFRED_AGENT:-auto}"
+
+if [[ -r "$ALFRED_CONFIG_DIR/env" ]]; then
+    # shellcheck source=/dev/null
+    source "$ALFRED_CONFIG_DIR/env"
+    if [[ "${ALFRED_SQLITE:-0}" == "1" ]]; then
+        MODE="sqlite"
+    fi
+    ALFRED_HOME="$DETECTED_HOME"
+    AGENT="${ALFRED_AGENT:-$AGENT}"
+fi
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --sqlite)
+            MODE="sqlite"
+            shift
+            ;;
+        --postgres)
+            MODE="postgres"
+            shift
+            ;;
+        --agent)
+            if [[ $# -lt 2 ]]; then
+                printf '%s\n' '--agent requires auto, claude, codex, or opencode.' >&2
+                exit 2
+            fi
+            AGENT="${2:-}"
+            shift 2
+            ;;
+        --help|-h)
+            printf '%s\n' \
+                "Usage: ./bin/setup [--postgres|--sqlite] [--agent auto|claude|codex|opencode]" \
+                "" \
+                "  --postgres  Upgrade the existing Postgres database (default)." \
+                "  --sqlite    Create a zero-dependency local database for a fresh install." \
+                "  --agent     Persist the preferred conversational agent."
+            exit 0
+            ;;
+        *)
+            printf 'Unknown option: %s\n' "$1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+case "$AGENT" in
+    auto|claude|codex|opencode) ;;
+    *)
+        printf 'Agent must be auto, claude, codex, or opencode.\n' >&2
+        exit 2
+        ;;
+esac
+
+command -v python3 >/dev/null || {
+    printf 'python3 is required.\n' >&2
+    exit 1
+}
+
+printf 'Installing Alfred in %s\n' "$ALFRED_HOME"
+if [[ ! -x "$ALFRED_HOME/.venv/bin/python" ]]; then
+    python3 -m venv "$ALFRED_HOME/.venv"
+fi
+"$ALFRED_HOME/.venv/bin/python" -m pip install --disable-pip-version-check -r "$ALFRED_HOME/requirements.txt"
+
+mkdir -p "$ALFRED_CONFIG_DIR"
+CONFIG_FILE="$ALFRED_CONFIG_DIR/env"
+{
+    printf 'export ALFRED_HOME=%q\n' "$ALFRED_HOME"
+    printf 'export ALFRED_SECOND_BRAIN=%q\n' "$ALFRED_SECOND_BRAIN"
+    printf 'export ALFRED_AGENT=%q\n' "$AGENT"
+    printf 'export ALFRED_BIN_DIR=%q\n' "$ALFRED_BIN_DIR"
+    if [[ "$MODE" == "sqlite" ]]; then
+        printf 'export ALFRED_SQLITE=1\n'
+        printf 'export ALFRED_DB_NAME=%q\n' "$ALFRED_HOME/data/alfred.sqlite3"
+    else
+        printf 'export ALFRED_SQLITE=0\n'
+        printf 'export ALFRED_DB_NAME=%q\n' "${ALFRED_DB_NAME:-alfred}"
+        printf 'export ALFRED_DB_USER=%q\n' "${ALFRED_DB_USER:-bahram}"
+        printf 'export ALFRED_DB_PASSWORD=%q\n' "${ALFRED_DB_PASSWORD:-}"
+        printf 'export ALFRED_DB_HOST=%q\n' "${ALFRED_DB_HOST:-}"
+        printf 'export ALFRED_DB_PORT=%q\n' "${ALFRED_DB_PORT:-5432}"
+    fi
+} > "$CONFIG_FILE"
+chmod 600 "$CONFIG_FILE"
+
+# shellcheck source=/dev/null
+source "$CONFIG_FILE"
+
+mkdir -p "$ALFRED_SECOND_BRAIN/raw" "$ALFRED_SECOND_BRAIN/wiki"
+if [[ ! -e "$ALFRED_SECOND_BRAIN/wiki/index.md" ]]; then
+    printf '# Knowledge Base Index\n' > "$ALFRED_SECOND_BRAIN/wiki/index.md"
+fi
+if [[ ! -e "$ALFRED_SECOND_BRAIN/wiki/log.md" ]]; then
+    printf '# Wiki Log\n' > "$ALFRED_SECOND_BRAIN/wiki/log.md"
+fi
+
+if ! "$ALFRED_HOME/.venv/bin/python" "$ALFRED_HOME/manage.py" migrate; then
+    printf '\nDatabase setup failed.\n' >&2
+    if [[ "$MODE" == "postgres" ]]; then
+        printf 'Start Postgres and verify %s, or use ./bin/setup --sqlite for a new empty install.\n' "$CONFIG_FILE" >&2
+    fi
+    exit 1
+fi
+"$ALFRED_HOME/.venv/bin/python" "$ALFRED_HOME/manage.py" seed
+"$ALFRED_HOME/bin/alfred" brain-sync
+
+mkdir -p "$ALFRED_BIN_DIR"
+LINK="$ALFRED_BIN_DIR/alfred"
+if [[ -e "$LINK" && ! -L "$LINK" ]]; then
+    printf '%s exists and is not a symlink; leaving it unchanged.\n' "$LINK" >&2
+else
+    ln -sfn "$ALFRED_HOME/bin/alfred" "$LINK"
+fi
+
+printf '\nAlfred is ready.\n'
+if [[ ":$PATH:" != *":$ALFRED_BIN_DIR:"* ]]; then
+    printf 'Add this to your shell profile: export PATH="%s:$PATH"\n' "$ALFRED_BIN_DIR"
+fi
+printf 'Configuration: %s\n' "$CONFIG_FILE"
+printf 'Database mode: %s\n\n' "$MODE"
+"$ALFRED_HOME/bin/alfred" doctor
