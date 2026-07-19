@@ -1,37 +1,39 @@
-# aidocs — Claude's read-this-first index for alfred
+# Alfred Engineering Guide
 
-**You are an engineer joining the alfred project.** Read these in order. By the end you'll know the codebase well enough to add features without breaking things.
+Read these documents before changing Alfred:
 
-| # | File | Read when |
-|---|---|---|
-| 00 | [OVERVIEW.md](00_OVERVIEW.md) | First. Mental model in 90 seconds. |
-| 01 | [ARCHITECTURE.md](01_ARCHITECTURE.md) | Before touching any layer for the first time. |
-| 02 | [DOMAIN_MODEL.md](02_DOMAIN_MODEL.md) | Before changing `core/models.py` or adding a new entity. |
-| 03 | [SERVICES.md](03_SERVICES.md) | Before changing the briefing, scheduler, state dump, or renderer. |
-| 04 | [CLI.md](04_CLI.md) | Before adding/changing a CLI command. |
-| 05 | [SKILLS.md](05_SKILLS.md) | Before changing the Claude Code skills under `~/.claude/skills/alfred-*`. |
-| 06 | [CONVENTIONS.md](06_CONVENTIONS.md) | Before writing any code. Style is enforced socially, not by linter. |
-| 07 | [ADD_FEATURE.md](07_ADD_FEATURE.md) | Whenever Bahram asks for "a new thing". Step-by-step playbook. |
-| 08 | [ROADMAP.md](08_ROADMAP.md) | When picking what to build next. |
-| 09 | [GLOSSARY.md](09_GLOSSARY.md) | When you don't know what a word means in this project. |
+1. [Architecture](ARCHITECTURE.md) explains boundaries and execution flow.
+2. [Domain](DOMAIN.md) explains the compact operational core and migrations.
+3. [CLI](CLI.md) defines the public contract used by humans and agents.
 
-## Hard ground rules
+## Non-Negotiable Invariants
 
-- **Bahram is the sole author.** No `Co-Authored-By: Claude`, no "Generated with Claude Code", no AI/Anthropic mention in commits, MRs, branch names, or any artifact you write.
-- **Conventional commits, lowercase-ish.** `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`, `perf:`. Subject ≤72 chars, no period.
-- **No comments in code.** Self-documenting names. Only exception: `# WHY:` lines for genuinely non-obvious decisions (workarounds, invariants).
-- **Tehran timezone.** Workweek Saturday–Wednesday. Days off Thursday + Friday.
-- **No customer or financial data.** Personal commitments and MR titles are fine; never paste compliance docs, customer balances, or production secrets.
-- **The CLI is the source of truth.** Don't bypass it by writing directly to the ORM in user-facing flows — adapt `alfred_cli.py` instead.
+- Alfred is single-user and Tehran-time-specific.
+- Workdays are Saturday-Wednesday; Thursday and Friday are never planned.
+- Operational writes go through `alfred_cli.py`, never direct ORM calls from agents.
+- Overdue `PlanItem` check-ins block new planning in every agent conversation.
+- Advice accepted in chat becomes a persisted task, plan, or update.
+- Operational state stays in Postgres; durable knowledge stays in `~/second-brain`.
+- `raw/` knowledge sources are immutable.
+- Google, Microsoft, mail, calendar, and messaging integrations are out of scope.
+- Reviews, commitments, follow-ups, and preparation are task kinds, not models.
+- Keep the model compact. Add a model only when the concept has a distinct lifecycle that cannot fit an existing one.
 
-## What alfred is (one paragraph)
+## Code Style
 
-A single-user terminal app that tracks Bahram's work life — recurring meetings (with prep checklists), commitments he made to people, work he delegated, code reviews he owes, ad-hoc tasks, and notes. Django + Postgres + Typer CLI + Rich rendering. Claude Code is the conversational brain, plugged in via skills at `~/.claude/skills/alfred-*` that call the CLI for reads (`alfred state`) and writes (`alfred add/commit/delegate/...`). The headline output is a one-screen morning briefing.
+- Prefer the smallest correct change and direct functions over framework abstractions.
+- Use descriptive names and type-hint function signatures.
+- Add comments only for non-obvious reasons or invariants.
+- Services may coordinate multiple models; single-object behavior belongs on the model.
+- Use forward-only migrations and preserve useful user data explicitly.
+- Keep agent-specific behavior in `core/services/agents.py`; domain code must not know which agent is active.
 
-## What alfred is *not*
+## Verification
 
-- Not a calendar app. It doesn't replace Microsoft 365; it complements it.
-- Not a project management tool for teams. Single-user only.
-- Not a notification system. Pull-based (Bahram runs `alfred`), no nags yet.
-- Not a chatbot. The "chat" surface is Claude Code itself, talking through skills.
-- Not a code reviewer. It tracks reviews owed; it doesn't read MRs (yet).
+```bash
+ALFRED_SQLITE=1 .venv/bin/python manage.py check
+ALFRED_SQLITE=1 .venv/bin/python manage.py makemigrations --check --dry-run
+ALFRED_SQLITE=1 .venv/bin/python manage.py test
+python3 -m py_compile alfred_cli.py core/models.py core/services/*.py
+opencode debug config
+```

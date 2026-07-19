@@ -53,16 +53,24 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'alfred_project.wsgi.application'
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ.get('ALFRED_DB_NAME', 'alfred'),
-        'USER': os.environ.get('ALFRED_DB_USER', 'bahram'),
-        'PASSWORD': os.environ.get('ALFRED_DB_PASSWORD', ''),
-        'HOST': os.environ.get('ALFRED_DB_HOST', ''),
-        'PORT': os.environ.get('ALFRED_DB_PORT', '5432'),
+if os.environ.get('ALFRED_SQLITE') == '1':
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.environ.get('ALFRED_DB_NAME', str(BASE_DIR / 'data' / 'test.sqlite3')),
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ.get('ALFRED_DB_NAME', 'alfred'),
+            'USER': os.environ.get('ALFRED_DB_USER', 'bahram'),
+            'PASSWORD': os.environ.get('ALFRED_DB_PASSWORD', ''),
+            'HOST': os.environ.get('ALFRED_DB_HOST', ''),
+            'PORT': os.environ.get('ALFRED_DB_PORT', '5432'),
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = []
 
@@ -77,3 +85,4 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 ALFRED_OWNER_NAME = 'Bahram'
 ALFRED_WORK_WEEK = [5, 6, 0, 1, 2]
 ALFRED_DATA_DIR = BASE_DIR / 'data'
+ALFRED_SECOND_BRAIN = Path(os.environ.get('ALFRED_SECOND_BRAIN', '~/second-brain')).expanduser()

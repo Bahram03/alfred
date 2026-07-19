@@ -33,11 +33,8 @@ local_settings.py
 .DS_Store
 Thumbs.db
 
-# alfred runtime data (user content — never commit)
-data/prep/
-data/exports/
-data/*.json
-data/*.yaml
+# alfred runtime data (user content - never commit)
+data/*
 !data/.gitkeep
 
 # claude transcripts/state if any leak into here
