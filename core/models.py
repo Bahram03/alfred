@@ -1,4 +1,4 @@
-"""khadang domain model.
+"""alfred domain model.
 
 The model is built around a single owner (Bahram) and the work he must stay on top of:
 people he works with, recurring meetings, commitments he made, delegations he gave out,

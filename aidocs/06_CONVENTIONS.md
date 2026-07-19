@@ -37,7 +37,7 @@ This matches Tabdeal's house style (see `/home/bahram/work/exchange/.claude/CLAU
 - **No service/selector classes** as a pattern. The `core/services/` directory in this repo is the *exception* — it's there only because the briefing/scheduler/state logic spans multiple models and would bloat any single model. Resist adding new "services" that operate on one model.
 - **No business logic in views or in the CLI.** The CLI parses args and calls into models/services; it does not compute or transform.
 - **Always read `clean()` / `save()` / FK chains before changing a field.** A change that looks local often isn't.
-- **`unique_id` fields** (when added) are human-readable, prefixed, embed object IDs. (Pattern from exchange repo; no `unique_id` fields in khadang yet, but follow this if you add one.)
+- **`unique_id` fields** (when added) are human-readable, prefixed, embed object IDs. (Pattern from exchange repo; no `unique_id` fields in alfred yet, but follow this if you add one.)
 
 ## Tests
 
@@ -69,4 +69,4 @@ See `~/.claude/agents/git-manager.md` for the full ruleset (applies to other Tab
 
 ## When in doubt
 
-Match the style of the surrounding code. If `models.py` has no docstring inside `class Person`, your new `class Foo` shouldn't either. If `khadang_cli.py` puts each `@app.command()` as a small function, don't introduce a router/class.
+Match the style of the surrounding code. If `models.py` has no docstring inside `class Person`, your new `class Foo` shouldn't either. If `alfred_cli.py` puts each `@app.command()` as a small function, don't introduce a router/class.

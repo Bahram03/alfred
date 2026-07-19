@@ -24,7 +24,7 @@ Tehran time. Workweek **Saturday → Wednesday**. Off **Thursday + Friday**.
 
 ## Prep rules currently encoded
 
-Run `khadang events` to see what's coming up. Prep items are auto-generated per occurrence based on the rules below:
+Run `alfred events` to see what's coming up. Prep items are auto-generated per occurrence based on the rules below:
 
 - **Daily standup** — daily report sheet updated, 30 min before.
 - **Architecture & Deploy** —

@@ -1,4 +1,4 @@
-# khadang
+# alfred
 
 Bahram's personal chief-of-staff. Lives in a terminal. Django + Postgres backend, Typer CLI front, Claude Code as the conversational brain.
 
@@ -6,57 +6,57 @@ Bahram's personal chief-of-staff. Lives in a terminal. Django + Postgres backend
 
 ```bash
 # briefing
-khadang
+alfred
 
 # add a task for today
-khadang add "refactor wallet transfer queue" --kind deep --priority high --est 90 --today
+alfred add "refactor wallet transfer queue" --kind deep --priority high --est 90 --today
 
 # record a commitment to someone
-khadang commit "Aptos arch doc" --to Amirreza --by saturday --stakes "CTO review"
+alfred commit "Aptos arch doc" --to Amirreza --by saturday --stakes "CTO review"
 
 # delegate work
-khadang delegate "implement Aptos retry logic" --to Amin --by 2d --check-every 1
+alfred delegate "implement Aptos retry logic" --to Amin --by 2d --check-every 1
 
 # add a review you owe
-khadang review-add "MR #1247" --by Amin --urgency high --needed-by tomorrow --url ...
+alfred review-add "MR #1247" --by Amin --urgency high --needed-by tomorrow --url ...
 
 # free-form note
-khadang note "Hassan agreed to spin up new full node Thu" --about Hassan --tag infra
+alfred note "Hassan agreed to spin up new full node Thu" --about Hassan --tag infra
 
 # end of day check-in on a delegation
-khadang check-in 1 --status in_progress --notes "70% done, will finish tomorrow"
+alfred check-in 1 --status in_progress --notes "70% done, will finish tomorrow"
 
 # JSON state dump (Claude Code reads this)
-khadang state
+alfred state
 ```
 
-Full CLI reference: `khadang --help`, or read `CLAUDE.md`.
+Full CLI reference: `alfred --help`, or read `CLAUDE.md`.
 
-## Talking to khadang (via Claude Code)
+## Talking to alfred (via Claude Code)
 
-From `~/work/khadang`, open Claude Code. Then invoke any skill:
+From `~/work/alfred`, open Claude Code. Then invoke any skill:
 
-- `/khadang-brief` — show the briefing.
-- `/khadang-chat` — free-form conversation. Tell it what's happening; it updates the DB.
-- `/khadang-plan-day` — turn today's backlog + obligations into a time-blocked schedule.
-- `/khadang-end-of-day` — capture what happened, prep tomorrow.
-- `/khadang-replan` — re-derive the plan when something slipped.
-- `/khadang-prep <meeting>` — get ready for a specific meeting.
-- `/khadang-followup` — clear delegation check-ins, draft nudges.
-- `/khadang-draft <person>` — draft a message in Bahram's voice.
+- `/alfred-brief` — show the briefing.
+- `/alfred-chat` — free-form conversation. Tell it what's happening; it updates the DB.
+- `/alfred-plan-day` — turn today's backlog + obligations into a time-blocked schedule.
+- `/alfred-end-of-day` — capture what happened, prep tomorrow.
+- `/alfred-replan` — re-derive the plan when something slipped.
+- `/alfred-prep <meeting>` — get ready for a specific meeting.
+- `/alfred-followup` — clear delegation check-ins, draft nudges.
+- `/alfred-draft <person>` — draft a message in Bahram's voice.
 
 Skills auto-load CLAUDE.md, CONTEXT.md, PEOPLE.md, SCHEDULE.md as context.
 
 ## Layout
 
 ```
-khadang/
+alfred/
 ├── CLAUDE.md            # contract for Claude Code sessions in this dir
 ├── CONTEXT.md           # who Bahram is, what he optimizes for
 ├── PEOPLE.md            # working circle
 ├── SCHEDULE.md          # weekly rhythm, prep rules
-├── khadang_cli.py       # Typer entry point
-├── khadang_project/     # Django settings, urls
+├── alfred_cli.py       # Typer entry point
+├── alfred_project/     # Django settings, urls
 ├── core/
 │   ├── models.py        # Person, Goal, RecurringEvent, PrepRule, EventOccurrence,
 │   │                    # PrepItem, Commitment, Delegation, ReviewRequest, Task, Note
@@ -67,21 +67,21 @@ khadang/
 │   │   ├── scheduler.py # auto-generates EventOccurrences + PrepItems
 │   │   └── state.py     # JSON dump for Claude Code consumption
 │   └── management/commands/seed.py
-├── bin/khadang          # launcher (also symlinked at ~/.local/bin/khadang)
+├── bin/alfred          # launcher (also symlinked at ~/.local/bin/alfred)
 ├── data/                # prep artifacts, exports
 └── .venv/
 ```
 
 ## Database
 
-Postgres. Default: local Unix socket as user `bahram`, database `khadang`. Override via env:
+Postgres. Default: local Unix socket as user `bahram`, database `alfred`. Override via env:
 
 ```
-KHADANG_DB_NAME=khadang
-KHADANG_DB_USER=bahram
-KHADANG_DB_PASSWORD=
-KHADANG_DB_HOST=
-KHADANG_DB_PORT=5432
+ALFRED_DB_NAME=alfred
+ALFRED_DB_USER=bahram
+ALFRED_DB_PASSWORD=
+ALFRED_DB_HOST=
+ALFRED_DB_PORT=5432
 ```
 
 ## Admin UI
@@ -96,4 +96,4 @@ For bulk edits, the Django admin is the path of least resistance.
 
 ## Engineering handoff
 
-If you're extending khadang (new features, refactors, integrations), read `aidocs/` start to finish — it's the project's onboarding doc. `aidocs/08_ROADMAP.md` lists what's not built yet, ranked by leverage.
+If you're extending alfred (new features, refactors, integrations), read `aidocs/` start to finish — it's the project's onboarding doc. `aidocs/08_ROADMAP.md` lists what's not built yet, ranked by leverage.

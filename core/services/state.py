@@ -1,6 +1,6 @@
-"""Dump everything khadang knows about Bahram's world.
+"""Dump everything alfred knows about Bahram's world.
 
-The dump is the canonical "state" Claude Code reads when invoked through a khadang
+The dump is the canonical "state" Claude Code reads when invoked through a alfred
 skill — it lets Claude reason over the data without the harness needing tool access
 to Django. Output is JSON-safe.
 """

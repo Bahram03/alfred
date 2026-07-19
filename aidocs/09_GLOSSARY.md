@@ -1,12 +1,12 @@
 # 09 · Glossary
 
-Terms that have a specific meaning in khadang or in Bahram's working environment. When you don't know what a word means, check here first.
+Terms that have a specific meaning in alfred or in Bahram's working environment. When you don't know what a word means, check here first.
 
-## khadang concepts
+## alfred concepts
 
 | Term | Meaning |
 |---|---|
-| **Briefing** | The one-screen Rich-rendered output from `khadang` / `khadang brief`. Composed by `core/services/briefing.py`, rendered by `core/services/renderer.py`. |
+| **Briefing** | The one-screen Rich-rendered output from `alfred` / `alfred brief`. Composed by `core/services/briefing.py`, rendered by `core/services/renderer.py`. |
 | **DO NOW** | Briefing section. Items needing action in the next 60 min, OR urgent/high-priority tasks scheduled today, OR meetings starting within 60 min. |
 | **AT RISK** | Briefing section. Overdue blocking prep items + commitments due in next 24h with no scheduled work attached. |
 | **TODAY** | Briefing section. Today's `EventOccurrence` rows + today's non-urgent tasks. |
@@ -18,11 +18,11 @@ Terms that have a specific meaning in khadang or in Bahram's working environment
 | **Blocking prep** | A prep item with `is_blocking=True`. Overdue blocking prep gets red-flagged in AT RISK. |
 | **Renegotiated** | A `Commitment.status` value meaning Bahram visibly slipped the deadline by telling the stakeholder ahead of time. *This is good* — it preserves "integrity". |
 | **Reputation north star** | Bahram's always-on `Goal(horizon='reputation')`: known for ownership, integrity, easy to work with. Used implicitly by ranking logic and explicitly in skill prompts. |
-| **The deploy gate** | Daily 11:00 architecture & deploy meeting (Sat–Tue). Every MR shipping that day must be tested, reviewed, and GitLab-approved by start. khadang surfaces gate risk aggressively in morning briefings. |
-| **State dump** | Output of `khadang state` — the canonical JSON snapshot read by Claude Code skills. Defined in `core/services/state.py`. |
+| **The deploy gate** | Daily 11:00 architecture & deploy meeting (Sat–Tue). Every MR shipping that day must be tested, reviewed, and GitLab-approved by start. alfred surfaces gate risk aggressively in morning briefings. |
+| **State dump** | Output of `alfred state` — the canonical JSON snapshot read by Claude Code skills. Defined in `core/services/state.py`. |
 | **Project (Tabdeal sense)** | An E2E-owned initiative with milestones and a weekly sync target. Not a sprint, not a story. The work unit at Tabdeal. |
 | **E2E ownership** | The Tabdeal expectation that the project owner is accountable from inception (problem framing) to launch (post-deploy). No hand-offs mid-project. |
-| **Weekly sync** | Recurring meeting between Bahram and the project's `tech_lead` (Mohsen for squad, Amirreza for CTO-level) to review milestone progress, surface blockers, and renegotiate ETAs. The `/khadang-weekly-sync` skill preps for this. |
+| **Weekly sync** | Recurring meeting between Bahram and the project's `tech_lead` (Mohsen for squad, Amirreza for CTO-level) to review milestone progress, surface blockers, and renegotiate ETAs. The `/alfred-weekly-sync` skill preps for this. |
 | **Milestone ref** | The user-facing shorthand `<project-code>/<sequence>`, e.g. `aptos/1`. Always prefer this over numeric ids in CLI args and messages. |
 | **force (label)** | Unplanned forced work — incidents, urgent fixes, anything that wasn't on the plan. Tracking it explicitly so post-hoc Bahram can see how much of his week got eaten by it. |
 | **KLO (label)** | "Keep the lights on" — operational maintenance work outside any active project. Token rotations, runbook updates, dependency bumps, monitoring tweaks. |
@@ -31,7 +31,7 @@ Terms that have a specific meaning in khadang or in Bahram's working environment
 
 | Term | Meaning |
 |---|---|
-| **Workweek** | Saturday → Wednesday (Tehran). Encoded as `settings.KHADANG_WORK_WEEK = [5, 6, 0, 1, 2]` (Python weekday numbers: Mon=0..Sun=6). |
+| **Workweek** | Saturday → Wednesday (Tehran). Encoded as `settings.ALFRED_WORK_WEEK = [5, 6, 0, 1, 2]` (Python weekday numbers: Mon=0..Sun=6). |
 | **Day off** | Thursday + Friday. Briefing shows "day off" badge. Never schedule tasks for these. |
 | **Tehran timezone** | `Asia/Tehran` = UTC+03:30. All input times, all displayed times. UTC only inside Postgres storage. |
 | **Daily** | The 10:00–10:15 squad standup. Sat–Wed. |
@@ -61,13 +61,13 @@ Terms that have a specific meaning in khadang or in Bahram's working environment
 | **Recurring template** | A `RecurringEvent` + its `PrepRule`s. Versus an **occurrence**, which is a concrete `EventOccurrence` + materialized `PrepItem`s for a specific date. |
 | **Materialize** | Verb for "create an `EventOccurrence` and its `PrepItem`s from a `RecurringEvent` template". Done by `scheduler.ensure_*`. |
 | **Idempotent (scheduler)** | The scheduler can run repeatedly with no side effect after the first run. Implemented via `get_or_create` on `(recurring, start_at)`. |
-| **`khadang state` contract** | The JSON shape returned by `core/services/state.py::dump_state()`. Skills depend on it; treat it as a public API. |
+| **`alfred state` contract** | The JSON shape returned by `core/services/state.py::dump_state()`. Skills depend on it; treat it as a public API. |
 
 ## Claude / agentic terms
 
 | Term | Meaning |
 |---|---|
-| **Skill** | A Claude Code feature: a `SKILL.md` file with YAML frontmatter + markdown body, invokable by `/<skill-name>`. khadang skills live at `~/.claude/skills/khadang-*`. |
+| **Skill** | A Claude Code feature: a `SKILL.md` file with YAML frontmatter + markdown body, invokable by `/<skill-name>`. alfred skills live at `~/.claude/skills/alfred-*`. |
 | **Skill description** | The triggering text — Claude Code matches user input against these to pick which skill to invoke. |
-| **CLAUDE.md (root)** | The contract Claude Code reads when opening this project. `~/work/khadang/CLAUDE.md`. |
+| **CLAUDE.md (root)** | The contract Claude Code reads when opening this project. `~/work/alfred/CLAUDE.md`. |
 | **aidocs/** | This directory. Read-this-first project documentation for AI engineers (you). |

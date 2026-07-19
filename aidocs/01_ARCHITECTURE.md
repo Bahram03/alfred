@@ -16,16 +16,16 @@
 ## Filesystem layout
 
 ```
-~/work/khadang/
+~/work/alfred/
 ├── manage.py                # Django entrypoint
-├── khadang_cli.py           # Typer CLI app (the binary's body)
-├── bin/khadang              # bash launcher; execs the venv python on khadang_cli.py
+├── alfred_cli.py           # Typer CLI app (the binary's body)
+├── bin/alfred              # bash launcher; execs the venv python on alfred_cli.py
 ├── requirements.txt
 ├── .gitignore
 │
-├── khadang_project/         # Django project (settings, urls, wsgi)
+├── alfred_project/         # Django project (settings, urls, wsgi)
 │   ├── settings.py          # Postgres via Unix socket, timezone Asia/Tehran,
-│   │                        # KHADANG_WORK_WEEK = [5,6,0,1,2] (Sat..Wed)
+│   │                        # ALFRED_WORK_WEEK = [5,6,0,1,2] (Sat..Wed)
 │   ├── urls.py              # Django admin only
 │   ├── wsgi.py
 │   └── asgi.py
@@ -46,7 +46,7 @@
 │       └── renderer.py      # render_briefing(briefing) -> stdout (Rich)
 │
 ├── data/                    # Runtime artifacts (.gitignored except .gitkeep)
-│   └── prep/                # Per-meeting prep docs drafted by /khadang-prep
+│   └── prep/                # Per-meeting prep docs drafted by /alfred-prep
 │
 ├── CLAUDE.md                # Contract for Claude Code sessions in this dir
 ├── CONTEXT.md               # Who Bahram is, reputation goal
@@ -64,7 +64,7 @@ Local PostgreSQL on a Unix socket. The Django connection is:
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'khadang',
+        'NAME': 'alfred',
         'USER': 'bahram',
         'PASSWORD': '',
         'HOST': '',          # empty = Unix socket → 'trust' auth on localhost
@@ -73,15 +73,15 @@ DATABASES = {
 }
 ```
 
-Each setting is overridable via `KHADANG_DB_*` env var if the machine ever needs TCP/password auth.
+Each setting is overridable via `ALFRED_DB_*` env var if the machine ever needs TCP/password auth.
 
-**Why socket-not-TCP:** local Postgres on Ubuntu is configured for `trust` auth on the socket and `password` on TCP. Socket works without secrets. If you ever move to TCP, set `KHADANG_DB_HOST=127.0.0.1` and put the password in `~/.pgpass`.
+**Why socket-not-TCP:** local Postgres on Ubuntu is configured for `trust` auth on the socket and `password` on TCP. Socket works without secrets. If you ever move to TCP, set `ALFRED_DB_HOST=127.0.0.1` and put the password in `~/.pgpass`.
 
 ## Single-user, no-auth assumption
 
-khadang has **no authentication layer**, **no users table for app users** (Django's `auth_user` table exists only because of `INSTALLED_APPS` defaults — the Django admin uses it). The `Person` table holds Bahram's colleagues; Bahram himself is the `Person(is_self=True)` row.
+alfred has **no authentication layer**, **no users table for app users** (Django's `auth_user` table exists only because of `INSTALLED_APPS` defaults — the Django admin uses it). The `Person` table holds Bahram's colleagues; Bahram himself is the `Person(is_self=True)` row.
 
-Why: zero ops, zero friction. If khadang ever becomes multi-user, this is the moment of biggest refactor — every query implicitly assumes "Bahram." Don't try to make it multi-tenant; fork instead.
+Why: zero ops, zero friction. If alfred ever becomes multi-user, this is the moment of biggest refactor — every query implicitly assumes "Bahram." Don't try to make it multi-tenant; fork instead.
 
 ## Why three layers (services / CLI / skills) instead of one fat CLI
 
@@ -90,10 +90,10 @@ Because each layer has a different consumer.
 | Layer | Consumer | Reason it exists |
 |---|---|---|
 | **Services** | CLI + tests + admin | Pure Python functions, easy to test, no terminal coupling. |
-| **CLI (Typer)** | Bahram's hands + Claude Code skills | Stable contract. Skills depend on `khadang state` JSON shape and on argument names like `--by`, `--est`. |
+| **CLI (Typer)** | Bahram's hands + Claude Code skills | Stable contract. Skills depend on `alfred state` JSON shape and on argument names like `--by`, `--est`. |
 | **Skills** | Claude Code | Natural-language → CLI translation, plus message drafting and tone matching. |
 
-Concretely: if a skill bypassed the CLI and wrote directly to the ORM, then Bahram running `khadang add ...` and a skill running `Task.objects.create(...)` could enter slightly different states (e.g., the CLI normalizes dates, the ORM doesn't). One write path = one source of behavior.
+Concretely: if a skill bypassed the CLI and wrote directly to the ORM, then Bahram running `alfred add ...` and a skill running `Task.objects.create(...)` could enter slightly different states (e.g., the CLI normalizes dates, the ORM doesn't). One write path = one source of behavior.
 
 ## Migrations
 
@@ -110,15 +110,15 @@ Concretely: if a skill bypassed the CLI and wrote directly to the ORM, then Bahr
 ## How a clean install happens
 
 ```bash
-git clone <repo> ~/work/khadang
-cd ~/work/khadang
+git clone <repo> ~/work/alfred
+cd ~/work/alfred
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-createdb -U bahram khadang
+createdb -U bahram alfred
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py seed
-ln -s ~/work/khadang/bin/khadang ~/.local/bin/khadang
-khadang
+ln -s ~/work/alfred/bin/alfred ~/.local/bin/alfred
+alfred
 ```
 
-That's the entire installation. If it gets more complex than this, push back — khadang's value is being friction-free.
+That's the entire installation. If it gets more complex than this, push back — alfred's value is being friction-free.

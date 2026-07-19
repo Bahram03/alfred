@@ -53,7 +53,7 @@ For new ranking/filtering logic in the briefing, edit `core/services/briefing.py
 
 For every new state-changing operation, there must be a CLI command. Skills only call the CLI, never the ORM.
 
-1. Open `khadang_cli.py`.
+1. Open `alfred_cli.py`.
 2. Add a `@app.command()` function with Typer-annotated parameters.
 3. Reuse helpers: `_find_person(query)`, `_parse_when(value)`, `_parse_date(value)`.
 4. Print a one-line confirmation with Rich markup.
@@ -73,8 +73,8 @@ If the new entity should show up in the briefing:
 
 If Bahram should be able to invoke the new feature via natural language:
 
-1. Either extend an existing skill (`/khadang-chat` mostly) by adding rows to its "natural language → CLI" mapping table, or
-2. Create a new skill at `~/.claude/skills/khadang-<verb>/SKILL.md` with frontmatter (name, version, description, allowed-tools) and a body describing the procedure.
+1. Either extend an existing skill (`/alfred-chat` mostly) by adding rows to its "natural language → CLI" mapping table, or
+2. Create a new skill at `~/.claude/skills/alfred-<verb>/SKILL.md` with frontmatter (name, version, description, allowed-tools) and a body describing the procedure.
 
 **Test the skill mentally:** if Bahram says exactly the trigger phrase from your skill's description, does Claude Code pick the right skill? Will the procedure produce the right CLI call?
 
@@ -83,12 +83,12 @@ If Bahram should be able to invoke the new feature via natural language:
 Run the actual scenario end-to-end:
 
 ```bash
-khadang <new command> ...
-khadang                      # confirm briefing shows the new thing
-khadang state | jq .         # confirm state JSON includes it
+alfred <new command> ...
+alfred                      # confirm briefing shows the new thing
+alfred state | jq .         # confirm state JSON includes it
 ```
 
-For skills, open Claude Code in `~/work/khadang` and invoke the skill with realistic input.
+For skills, open Claude Code in `~/work/alfred` and invoke the skill with realistic input.
 
 ## Step 8 · Commit
 
@@ -98,7 +98,7 @@ One conventional commit per logical change. Use the patterns from `aidocs/06_CON
 feat: surface assigned linear issues in morning briefing
 
   - adds Issue model + initial migration
-  - khadang issue-add / issue-list / issue-done CLI verbs
+  - alfred issue-add / issue-list / issue-done CLI verbs
   - new ASSIGNED ISSUES section in renderer (max 5)
   - linear pull script under core/integrations/linear.py
 ```
@@ -122,13 +122,13 @@ If you changed the architecture, the model, the services, the CLI, or the conven
 
 > Imaginary ask: "Track Linear issues assigned to me; show them in the briefing if they're unresolved."
 
-1. **Scope:** "Pull Linear issues assigned to Bahram every time `khadang ensure` runs and surface unresolved ones in a new ISSUES section in the briefing."
+1. **Scope:** "Pull Linear issues assigned to Bahram every time `alfred ensure` runs and surface unresolved ones in a new ISSUES section in the briefing."
 2. **Model:** add `Issue(model)` with `id, title, url, status, assigned_at, resolved_at, source`. Migration, admin registration.
-3. **Service:** `core/integrations/linear.py` with `pull_assigned_issues() -> list[Issue]`. Called from `scheduler.ensure_today_and_tomorrow()` (or from a new explicit `khadang sync` command).
+3. **Service:** `core/integrations/linear.py` with `pull_assigned_issues() -> list[Issue]`. Called from `scheduler.ensure_today_and_tomorrow()` (or from a new explicit `alfred sync` command).
 4. **Briefing:** add `issues_unresolved` list to `Briefing` dataclass; populate it in `build_briefing()`.
-5. **CLI:** `khadang issues`, `khadang issue-done <id>`, maybe `khadang sync`.
+5. **CLI:** `alfred issues`, `alfred issue-done <id>`, maybe `alfred sync`.
 6. **Renderer:** new `🧩 ISSUES` section, max 5 entries.
-7. **Skill:** add a row to `/khadang-chat`'s mapping table.
+7. **Skill:** add a row to `/alfred-chat`'s mapping table.
 8. **Test:** run a real pull, see issues in briefing, mark one done, see it gone.
 9. **Commit:** `feat: linear integration for assigned issues`.
 10. **Aidocs:** update `02_DOMAIN_MODEL.md` (new entity), `03_SERVICES.md` (Integrations section), `04_CLI.md` (new commands).

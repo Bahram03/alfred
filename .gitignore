@@ -33,7 +33,7 @@ local_settings.py
 .DS_Store
 Thumbs.db
 
-# khadang runtime data (user content — never commit)
+# alfred runtime data (user content — never commit)
 data/prep/
 data/exports/
 data/*.json

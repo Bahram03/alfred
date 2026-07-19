@@ -1,7 +1,7 @@
 """External-system integrations.
 
 Each integration is isolated to its own module and depends on credentials
-under ~/.config/khadang/. If credentials aren't configured, a friendly
+under ~/.config/alfred/. If credentials aren't configured, a friendly
 `IntegrationNotConfigured` is raised instead of a cryptic auth error.
 """
 
@@ -9,8 +9,8 @@ import os
 from pathlib import Path
 
 
-KHADANG_CONFIG_DIR = Path(os.environ.get('KHADANG_CONFIG_DIR', Path.home() / '.config' / 'khadang'))
-KHADANG_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+ALFRED_CONFIG_DIR = Path(os.environ.get('ALFRED_CONFIG_DIR', Path.home() / '.config' / 'alfred'))
+ALFRED_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class IntegrationNotConfigured(RuntimeError):

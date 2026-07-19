@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# alfred launcher — runs the Typer CLI inside the project venv.
+set -euo pipefail
+ALFRED_HOME="${ALFRED_HOME:-$HOME/work/alfred}"
+exec "$ALFRED_HOME/.venv/bin/python" "$ALFRED_HOME/alfred_cli.py" "$@"

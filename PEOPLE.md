@@ -1,7 +1,7 @@
 # PEOPLE.md — Bahram's working circle
 
 This file documents the people most relevant to Bahram's daily work, beyond what's in the database.
-Edit freely. The canonical names + channels are in the `Person` table — read via `khadang people`.
+Edit freely. The canonical names + channels are in the `Person` table — read via `alfred people`.
 
 ## Bahram's squad — Blockchain
 
@@ -25,5 +25,5 @@ Everything happens in **Microsoft Teams** by default. Google Drive holds:
 - Architecture docs presented to CTO
 - Squad documentation
 
-Telegram is used for some informal threads. khadang doesn't currently integrate
+Telegram is used for some informal threads. alfred doesn't currently integrate
 with any of these — Bahram updates manually for now.

@@ -17,11 +17,11 @@ from core.services.scheduler import (
 
 **When it runs:**
 - Implicitly: every `build_briefing()` call (the first line of `briefing.build_briefing()` is `ensure_today_and_tomorrow()`).
-- Explicitly: `khadang ensure` CLI command — useful after editing seeded events to backfill prep items.
+- Explicitly: `alfred ensure` CLI command — useful after editing seeded events to backfill prep items.
 
-**Why it can't be a cron:** khadang has no daemon. The CLI is the only execution context. So instead of a periodic job, the scheduler runs lazily-on-read. The window is "today + tomorrow" only — far-future occurrences aren't materialized to avoid pollution.
+**Why it can't be a cron:** alfred has no daemon. The CLI is the only execution context. So instead of a periodic job, the scheduler runs lazily-on-read. The window is "today + tomorrow" only — far-future occurrences aren't materialized to avoid pollution.
 
-**Bug class to watch for:** if you change a `RecurringEvent.start_time` after occurrences for today were already created, the old occurrences keep their old start_time. Either `khadang ensure` won't help (uniqueness on `(recurring, start_at)` prevents recreation) or you'd want to delete-and-regenerate. There's no migration helper for this yet. Add one if it becomes a pain.
+**Bug class to watch for:** if you change a `RecurringEvent.start_time` after occurrences for today were already created, the old occurrences keep their old start_time. Either `alfred ensure` won't help (uniqueness on `(recurring, start_at)` prevents recreation) or you'd want to delete-and-regenerate. There's no migration helper for this yet. Add one if it becomes a pain.
 
 ## 2. `briefing.py` — composer of the headline output
 
@@ -53,7 +53,7 @@ b = build_briefing()      # Briefing dataclass, also has .to_dict()
 4. Urgent/high review exists → "Review {title} ({author})"
 5. Otherwise → "Clear runway — pick the next deep-work item."
 
-If you change this, also update the `khadang-brief` skill so it doesn't add redundant suggestions.
+If you change this, also update the `alfred-brief` skill so it doesn't add redundant suggestions.
 
 **Time block computation** (`_compute_time_blocks`) is opinionated for Bahram:
 - 09:00–10:00 = deep work (unless a meeting overlaps)
@@ -69,11 +69,11 @@ from core.services.state import dump_state
 payload = dump_state(days_ahead=7, days_back=7)   # plain dict, JSON-safe
 ```
 
-**Purpose:** the Claude Code skills (`/khadang-chat`, `/khadang-plan-day`, etc.) need to *see* the world before they can decide anything. `khadang state` (CLI) calls `dump_state()` and prints JSON to stdout.
+**Purpose:** the Claude Code skills (`/alfred-chat`, `/alfred-plan-day`, etc.) need to *see* the world before they can decide anything. `alfred state` (CLI) calls `dump_state()` and prints JSON to stdout.
 
 **Shape:** flat dict with keys `now`, `today`, `people`, `goals`, `projects_open`, `milestones_open`, `labels`, `tasks_open`, `commitments_open`, `delegations_active`, `reviews_pending`, `events_upcoming`, `prep_items_pending`, `notes_recent`, `week_schedule`, `tasks_unscheduled_count`. All datetime values are ISO-format with timezone offset.
 
-**Stability contract:** the skills *depend on this shape*. If you rename a key here, you must also update every `~/.claude/skills/khadang-*/SKILL.md` that references it. Bahram won't notice the breakage until a skill produces wrong CLI calls.
+**Stability contract:** the skills *depend on this shape*. If you rename a key here, you must also update every `~/.claude/skills/alfred-*/SKILL.md` that references it. Bahram won't notice the breakage until a skill produces wrong CLI calls.
 
 **Don't put computation in `state.py`.** It's a dumb projection of DB → dict. Ranking, filtering, suggestion logic — all live in `briefing.py`.
 
@@ -113,20 +113,20 @@ Each integration module follows the same shape:
 
 - Lives in `core/integrations/<system>.py`.
 - Raises `IntegrationNotConfigured` (from `core/integrations/__init__.py`) with a `setup_hint` when credentials are missing.
-- Stores secrets / tokens under `~/.config/khadang/` (override via `KHADANG_CONFIG_DIR` env).
+- Stores secrets / tokens under `~/.config/alfred/` (override via `ALFRED_CONFIG_DIR` env).
 - Exposes pure functions; **does not call into services or models**. The CLI is the only consumer.
 
 ### `google_drive.py`
 
-OAuth user-flow against the Sheets / Drive / Docs APIs. Bahram runs `khadang gdrive-auth` once; token persists.
+OAuth user-flow against the Sheets / Drive / Docs APIs. Bahram runs `alfred gdrive-auth` once; token persists.
 
 Exposed: `authenticate_interactive()`, `read_sheet(spreadsheet_id, range_)`, `append_to_sheet(spreadsheet_id, range_, rows)`, `find_docs(query, limit)`, `read_doc_text(doc_id)`, `append_daily_report_row(...)`.
 
-The daily-report-sheet config lives at `~/.config/khadang/google_daily_report.json` and Bahram supplies it once: `{"spreadsheet_id": "...", "tab": "...", "columns": [...]}`.
+The daily-report-sheet config lives at `~/.config/alfred/google_daily_report.json` and Bahram supplies it once: `{"spreadsheet_id": "...", "tab": "...", "columns": [...]}`.
 
 ### `outlook.py`
 
-Microsoft Graph API via MSAL (device-code flow — no redirect URI server needed). Bahram registers a public-client app on Entra (or asks Tabdeal IT to whitelist one), saves `client_id` + `tenant_id` to `~/.config/khadang/ms365_oauth.json`, runs `khadang ms365-auth` once.
+Microsoft Graph API via MSAL (device-code flow — no redirect URI server needed). Bahram registers a public-client app on Entra (or asks Tabdeal IT to whitelist one), saves `client_id` + `tenant_id` to `~/.config/alfred/ms365_oauth.json`, runs `alfred ms365-auth` once.
 
 Exposed: `authenticate_device_code()`, `list_inbox(top, since_iso, from_address)`, `list_unread(top)`, `create_draft(to, subject, body_text, cc)`, `list_calendar_events(start_iso, end_iso, top)`, `whoami()`.
 

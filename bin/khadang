@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-# khadang launcher — runs the Typer CLI inside the project venv.
-set -euo pipefail
-KHADANG_HOME="${KHADANG_HOME:-$HOME/work/khadang}"
-exec "$KHADANG_HOME/.venv/bin/python" "$KHADANG_HOME/khadang_cli.py" "$@"

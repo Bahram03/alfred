@@ -13,7 +13,7 @@ from core.models import EventOccurrence, PrepItem, RecurringEvent
 
 
 def is_workday(d: date) -> bool:
-    return d.weekday() in set(settings.KHADANG_WORK_WEEK)
+    return d.weekday() in set(settings.ALFRED_WORK_WEEK)
 
 
 def next_workday(start: date) -> date:

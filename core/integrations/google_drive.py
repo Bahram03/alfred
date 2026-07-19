@@ -1,12 +1,12 @@
-"""Google Drive + Sheets + Docs integration for khadang.
+"""Google Drive + Sheets + Docs integration for alfred.
 
 One-time setup:
   1. Go to https://console.cloud.google.com and create (or pick) a project.
   2. Enable: Drive API, Sheets API, Docs API.
   3. Create OAuth 2.0 Client ID, application type "Desktop app".
-  4. Download the JSON file, save it to ~/.config/khadang/google_oauth_client.json.
-  5. Run `khadang gdrive-auth` — opens a browser for one-time consent;
-     stores the user token at ~/.config/khadang/google_token.json.
+  4. Download the JSON file, save it to ~/.config/alfred/google_oauth_client.json.
+  5. Run `alfred gdrive-auth` — opens a browser for one-time consent;
+     stores the user token at ~/.config/alfred/google_token.json.
 
 After that, all read/write calls work without prompting.
 """
@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import KHADANG_CONFIG_DIR, IntegrationNotConfigured
+from . import ALFRED_CONFIG_DIR, IntegrationNotConfigured
 
 
 SCOPES = [
@@ -24,8 +24,8 @@ SCOPES = [
     'https://www.googleapis.com/auth/documents',
 ]
 
-CLIENT_SECRETS_PATH = KHADANG_CONFIG_DIR / 'google_oauth_client.json'
-TOKEN_PATH = KHADANG_CONFIG_DIR / 'google_token.json'
+CLIENT_SECRETS_PATH = ALFRED_CONFIG_DIR / 'google_oauth_client.json'
+TOKEN_PATH = ALFRED_CONFIG_DIR / 'google_token.json'
 
 
 def _load_credentials():
@@ -35,7 +35,7 @@ def _load_credentials():
     if not TOKEN_PATH.exists():
         raise IntegrationNotConfigured(
             "Google not authenticated.",
-            setup_hint="Run `khadang gdrive-auth` first.",
+            setup_hint="Run `alfred gdrive-auth` first.",
         )
     creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), SCOPES)
     if creds.expired and creds.refresh_token:
@@ -129,10 +129,10 @@ def read_doc_text(doc_id: str) -> str:
 def daily_report_config() -> dict:
     """User-specific config for the daily report sheet.
 
-    Expected ~/.config/khadang/google_daily_report.json:
+    Expected ~/.config/alfred/google_daily_report.json:
         {"spreadsheet_id": "...", "tab": "2026", "columns": ["date","yesterday","today","blockers","mrs"]}
     """
-    path = KHADANG_CONFIG_DIR / 'google_daily_report.json'
+    path = ALFRED_CONFIG_DIR / 'google_daily_report.json'
     if not path.exists():
         raise IntegrationNotConfigured(
             f"Daily report config not set at {path}.",

@@ -1,4 +1,4 @@
-"""Django settings for khadang — single-user personal chief-of-staff."""
+"""Django settings for alfred — single-user personal chief-of-staff."""
 
 import os
 from pathlib import Path
@@ -6,11 +6,11 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get(
-    'KHADANG_SECRET_KEY',
+    'ALFRED_SECRET_KEY',
     'dev-key-not-for-prod-this-is-a-single-user-local-tool',
 )
 
-DEBUG = os.environ.get('KHADANG_DEBUG', '1') == '1'
+DEBUG = os.environ.get('ALFRED_DEBUG', '1') == '1'
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
@@ -34,7 +34,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'khadang_project.urls'
+ROOT_URLCONF = 'alfred_project.urls'
 
 TEMPLATES = [
     {
@@ -51,16 +51,16 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'khadang_project.wsgi.application'
+WSGI_APPLICATION = 'alfred_project.wsgi.application'
 
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ.get('KHADANG_DB_NAME', 'khadang'),
-        'USER': os.environ.get('KHADANG_DB_USER', 'bahram'),
-        'PASSWORD': os.environ.get('KHADANG_DB_PASSWORD', ''),
-        'HOST': os.environ.get('KHADANG_DB_HOST', ''),
-        'PORT': os.environ.get('KHADANG_DB_PORT', '5432'),
+        'NAME': os.environ.get('ALFRED_DB_NAME', 'alfred'),
+        'USER': os.environ.get('ALFRED_DB_USER', 'bahram'),
+        'PASSWORD': os.environ.get('ALFRED_DB_PASSWORD', ''),
+        'HOST': os.environ.get('ALFRED_DB_HOST', ''),
+        'PORT': os.environ.get('ALFRED_DB_PORT', '5432'),
     }
 }
 
@@ -74,6 +74,6 @@ USE_TZ = True
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-KHADANG_OWNER_NAME = 'Bahram'
-KHADANG_WORK_WEEK = [5, 6, 0, 1, 2]
-KHADANG_DATA_DIR = BASE_DIR / 'data'
+ALFRED_OWNER_NAME = 'Bahram'
+ALFRED_WORK_WEEK = [5, 6, 0, 1, 2]
+ALFRED_DATA_DIR = BASE_DIR / 'data'

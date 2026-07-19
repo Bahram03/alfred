@@ -1,21 +1,21 @@
-"""khadang CLI — Typer entry point. Bootstraps Django then dispatches to subcommands.
+"""alfred CLI — Typer entry point. Bootstraps Django then dispatches to subcommands.
 
 Usage:
-    khadang                           # default = today's briefing
-    khadang brief                     # explicit briefing
-    khadang add "review payment spec" --kind deep --priority high --today
-    khadang done <task-id>
-    khadang delegate "fix gateway" --to amin --in 3d --check-every 2d
-    khadang commit "ship arch doc" --to amirreza --by friday --stakes "CTO promise"
-    khadang review-add "MR #1247 retry logic" --by amin --url ... --urgency high
-    khadang review-done <id>
-    khadang note "Hassan agreed to spin up infra Thu"
-    khadang state                     # JSON dump for Claude Code
-    khadang people / events / commitments / delegations / reviews / tasks
-    khadang ensure                    # generate today's event occurrences + prep
-    khadang reschedule <task-id> --to tomorrow
-    khadang check-in <delegation-id>
-    khadang prep-done <prep-item-id>
+    alfred                           # default = today's briefing
+    alfred brief                     # explicit briefing
+    alfred add "review payment spec" --kind deep --priority high --today
+    alfred done <task-id>
+    alfred delegate "fix gateway" --to amin --in 3d --check-every 2d
+    alfred commit "ship arch doc" --to amirreza --by friday --stakes "CTO promise"
+    alfred review-add "MR #1247 retry logic" --by amin --url ... --urgency high
+    alfred review-done <id>
+    alfred note "Hassan agreed to spin up infra Thu"
+    alfred state                     # JSON dump for Claude Code
+    alfred people / events / commitments / delegations / reviews / tasks
+    alfred ensure                    # generate today's event occurrences + prep
+    alfred reschedule <task-id> --to tomorrow
+    alfred check-in <delegation-id>
+    alfred prep-done <prep-item-id>
 """
 
 import json
@@ -35,7 +35,7 @@ from rich.table import Table
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT))
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'khadang_project.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'alfred_project.settings')
 django.setup()
 
 from django.utils import timezone  # noqa: E402
@@ -71,7 +71,7 @@ from core.services.state import dump_state  # noqa: E402
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=False,
-    help="khadang — Bahram's personal chief-of-staff",
+    help="alfred — Bahram's personal chief-of-staff",
 )
 console = Console()
 
@@ -112,7 +112,7 @@ def _find_person(query: str) -> Person:
     if matches.count() == 1:
         return matches.first()
     if matches.count() == 0:
-        raise typer.BadParameter(f"No person matches '{q}'. Use `khadang people` to list.")
+        raise typer.BadParameter(f"No person matches '{q}'. Use `alfred people` to list.")
     raise typer.BadParameter(
         f"Ambiguous: '{q}' matches {[m.name for m in matches]}. Be more specific."
     )
@@ -129,7 +129,7 @@ def _find_project(query: str) -> Project:
     if matches.count() == 1:
         return matches.first()
     if matches.count() == 0:
-        raise typer.BadParameter(f"No project matches '{q}'. Use `khadang projects` to list.")
+        raise typer.BadParameter(f"No project matches '{q}'. Use `alfred projects` to list.")
     raise typer.BadParameter(
         f"Ambiguous: '{q}' matches {[m.code for m in matches]}."
     )
@@ -272,7 +272,7 @@ def tasks(
 
 @app.command()
 def reschedule(task_id: int, to: str = typer.Option(..., '--to')):
-    """Reschedule a task: `khadang reschedule 12 --to tomorrow`."""
+    """Reschedule a task: `alfred reschedule 12 --to tomorrow`."""
     t = Task.objects.get(pk=task_id)
     t.scheduled_for = _parse_date(to)
     t.status = 'today' if t.scheduled_for == timezone.localdate() else 'backlog'
@@ -319,7 +319,7 @@ def plan(
 ):
     """Walk through open tasks; commit estimates and pick a workday for each.
 
-    For each open task in priority order khadang asks how long you think it'll
+    For each open task in priority order alfred asks how long you think it'll
     take and which workday you'll do it on. It pushes back when a day goes over
     6h scheduled and warns hard when it crosses 8h. Press <Enter> to keep a
     value, type `q` at any prompt to stop. A weekly summary is printed at the
@@ -496,7 +496,7 @@ def plan(
         scheduled_for__isnull=True
     ).count()
     if unscheduled:
-        console.print(f"\n[dim]{unscheduled} task(s) still unscheduled — run `khadang plan` again.[/dim]")
+        console.print(f"\n[dim]{unscheduled} task(s) still unscheduled — run `alfred plan` again.[/dim]")
 
 
 def _safe_prompt(text: str) -> str | None:
@@ -1267,14 +1267,14 @@ def _handle_integration_error(exc):
     raise typer.Exit(code=1)
 
 
-CLAUDE_CMD = os.environ.get('KHADANG_CLAUDE_CMD', 'claude')
+CLAUDE_CMD = os.environ.get('ALFRED_CLAUDE_CMD', 'claude')
 
 
 def _run_claude_oneshot(prompt: str, timeout: int = 120) -> str:
     """Invoke Claude Code in headless mode (`claude -p ...`) and return stdout.
 
     Uses Bahram's existing Claude Code subscription (OAuth via keychain) — no
-    Anthropic API key needed. The cwd is the khadang project root so CLAUDE.md
+    Anthropic API key needed. The cwd is the alfred project root so CLAUDE.md
     and the project's context are auto-discovered.
     """
     args = [CLAUDE_CMD, '-p', prompt, '--output-format', 'text']
@@ -1284,7 +1284,7 @@ def _run_claude_oneshot(prompt: str, timeout: int = 120) -> str:
         )
     except FileNotFoundError:
         raise RuntimeError(
-            f"`{CLAUDE_CMD}` not found in PATH. Install Claude Code CLI or set KHADANG_CLAUDE_CMD."
+            f"`{CLAUDE_CMD}` not found in PATH. Install Claude Code CLI or set ALFRED_CLAUDE_CMD."
         )
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"claude timed out after {timeout}s. Try again or simplify the ask.")
@@ -1296,16 +1296,16 @@ def _run_claude_oneshot(prompt: str, timeout: int = 120) -> str:
 
 @app.command()
 def chat():
-    """Open an interactive khadang chat session.
+    """Open an interactive alfred chat session.
 
-    Spawns Claude Code with the /khadang-chat skill pre-invoked. Uses your existing
-    Claude Code subscription. Talk naturally — khadang updates state for you.
+    Spawns Claude Code with the /alfred-chat skill pre-invoked. Uses your existing
+    Claude Code subscription. Talk naturally — alfred updates state for you.
     """
     if not _which(CLAUDE_CMD):
         console.print(f"[red]`{CLAUDE_CMD}` not in PATH.[/red] Install Claude Code first.")
         raise typer.Exit(1)
     os.chdir(PROJECT_ROOT)
-    os.execvp(CLAUDE_CMD, [CLAUDE_CMD, '/khadang-chat'])
+    os.execvp(CLAUDE_CMD, [CLAUDE_CMD, '/alfred-chat'])
 
 
 def _which(cmd):
@@ -1324,14 +1324,14 @@ def tell(
     """Draft a message to someone in your voice.
 
     Examples:
-        khadang tell amirreza APTOS is ready for reviews
-        khadang tell mohsen wallet refactor done, no MRs blocking deploy today
-        khadang tell hassan need a new aptos full node by friday
+        alfred tell amirreza APTOS is ready for reviews
+        alfred tell mohsen wallet refactor done, no MRs blocking deploy today
+        alfred tell hassan need a new aptos full node by friday
     """
     person_obj = _find_person(person)
     intent = ' '.join(message).strip()
     if not intent:
-        raise typer.BadParameter("Need a message intent. e.g. `khadang tell amin status on retry logic?`")
+        raise typer.BadParameter("Need a message intent. e.g. `alfred tell amin status on retry logic?`")
 
     channel = via
     if channel == 'auto':
@@ -1344,7 +1344,7 @@ def tell(
             channel = 'teams'
 
     state_snippet = _compact_state_for_prompt()
-    prompt = f"""You are khadang, Bahram's chief-of-staff. Draft a message FROM Bahram TO {person_obj.name} ({person_obj.role or 'colleague'}).
+    prompt = f"""You are alfred, Bahram's chief-of-staff. Draft a message FROM Bahram TO {person_obj.name} ({person_obj.role or 'colleague'}).
 
 Bahram's intent (rough words he gave you): "{intent}"
 
@@ -1397,7 +1397,7 @@ Reference context (read-only):
             if not email_addr:
                 console.print(
                     f"[yellow]no email address on {person_obj.name}. "
-                    f"set it via `khadang person-edit {person_obj.name} --channel '<addr>'`[/yellow]"
+                    f"set it via `alfred person-edit {person_obj.name} --channel '<addr>'`[/yellow]"
                 )
             else:
                 subj, body = _split_subject(draft)
@@ -1410,16 +1410,16 @@ Reference context (read-only):
 
 @app.command()
 def ask(question: list[str] = typer.Argument(..., help="A question about your state")):
-    """Ask khadang a question, answered from current state.
+    """Ask alfred a question, answered from current state.
 
     Examples:
-        khadang ask what did I promise the CTO this week
-        khadang ask which delegations are overdue
-        khadang ask how much force work this week
+        alfred ask what did I promise the CTO this week
+        alfred ask which delegations are overdue
+        alfred ask how much force work this week
     """
     q = ' '.join(question).strip()
     state_snippet = _compact_state_for_prompt(days_ahead=30, days_back=30, full=True)
-    prompt = f"""You are khadang, Bahram's chief-of-staff. Answer this question concisely using ONLY the JSON state below. If the answer isn't in the state, say so plainly — do not guess.
+    prompt = f"""You are alfred, Bahram's chief-of-staff. Answer this question concisely using ONLY the JSON state below. If the answer isn't in the state, say so plainly — do not guess.
 
 Question: {q}
 
@@ -1431,7 +1431,7 @@ Style:
 - Use milestone refs like aptos/1 when relevant.
 - No preamble like "Based on the state…". Just answer.
 """
-    console.print(f"[dim]asking khadang (~10–30s)…[/dim]")
+    console.print(f"[dim]asking alfred (~10–30s)…[/dim]")
     try:
         answer = _run_claude_oneshot(prompt)
     except Exception as e:
@@ -1610,7 +1610,7 @@ def draft_email(
 
 @app.command(name="calendar-sync")
 def calendar_sync(days: int = typer.Option(2, '--days', help="Pull events for next N days")):
-    """Pull MS365 calendar events into khadang as ad-hoc EventOccurrences."""
+    """Pull MS365 calendar events into alfred as ad-hoc EventOccurrences."""
     from core.integrations import IntegrationNotConfigured, outlook
 
     start = timezone.now()

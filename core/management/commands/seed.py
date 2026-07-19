@@ -1,7 +1,7 @@
-"""Seed Bahram's initial khadang data.
+"""Seed Bahram's initial alfred data.
 
 Idempotent: running it twice is safe — it only creates missing rows.
-Edit ~/work/khadang/data/seed.yaml to add more later, or use the CLI.
+Edit ~/work/alfred/data/seed.yaml to add more later, or use the CLI.
 """
 
 from datetime import time
@@ -159,7 +159,7 @@ LABELS = [
 
 
 class Command(BaseCommand):
-    help = 'Seed Bahram\'s khadang with people, recurring events, and reputation goal.'
+    help = 'Seed Bahram\'s alfred with people, recurring events, and reputation goal.'
 
     def handle(self, *args, **opts):
         for spec in PEOPLE:

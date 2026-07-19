@@ -1,19 +1,19 @@
 # 00 · Overview — mental model in 90 seconds
 
-## What problem khadang solves
+## What problem alfred solves
 
 Bahram is a senior backend engineer with a daily deploy gate at 11:00, a steady stream of MRs to review, architecture presentations to the CTO, work he delegates to teammates, and commitments he makes in meetings he can't always re-read. Without help he forgets follow-ups, misses prep deadlines, and lets things slip silently. **Silent slip is the worst failure mode** because his reputation goal — known for **ownership, integrity, easy to work with** — depends on visible follow-through.
 
-khadang is the chief-of-staff that keeps this overhead off his head. He talks to it; it tracks; it tells him what matters now.
+alfred is the chief-of-staff that keeps this overhead off his head. He talks to it; it tracks; it tells him what matters now.
 
 ## The 4-layer mental model
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ 4 · CLAUDE CODE SKILLS  (~/.claude/skills/khadang-*)             │
-│    /khadang-brief  /khadang-chat  /khadang-plan-day              │
-│    /khadang-end-of-day  /khadang-replan  /khadang-prep           │
-│    /khadang-followup  /khadang-draft                             │
+│ 4 · CLAUDE CODE SKILLS  (~/.claude/skills/alfred-*)             │
+│    /alfred-brief  /alfred-chat  /alfred-plan-day              │
+│    /alfred-end-of-day  /alfred-replan  /alfred-prep           │
+│    /alfred-followup  /alfred-draft                             │
 │    — These read CLAUDE.md + CONTEXT.md + PEOPLE.md + SCHEDULE.md │
 │    — Call the CLI for state and writes                           │
 └──────────────────────────────────────────────────────────────────┘
@@ -21,8 +21,8 @@ khadang is the chief-of-staff that keeps this overhead off his head. He talks to
                               │  shells out via Bash to ⇣
                               ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│ 3 · TYPER CLI  (khadang_cli.py + bin/khadang launcher)           │
-│    khadang [brief|state|add|done|commit|delegate|review-add|...] │
+│ 3 · TYPER CLI  (alfred_cli.py + bin/alfred launcher)           │
+│    alfred [brief|state|add|done|commit|delegate|review-add|...] │
 │    — Bahram's hands-on surface                                   │
 │    — Also the *only* surface the skills use (no direct ORM)      │
 └──────────────────────────────────────────────────────────────────┘
@@ -54,7 +54,7 @@ khadang is the chief-of-staff that keeps this overhead off his head. He talks to
 ## The headline output
 
 ```
-khadang · Wed 10 Jun · 17:52  workday  0 now · 3 risk · 0 reviews · 0 waiting
+alfred · Wed 10 Jun · 17:52  workday  0 now · 3 risk · 0 reviews · 0 waiting
   » Fix at-risk: Architecture doc finalized & shared
 
 ⏰ AT RISK
@@ -71,13 +71,13 @@ That's it. ~15-25 lines, one screen, no scrolling. Everything else is a CLI subc
 
 ## How a request flows end-to-end
 
-1. Bahram opens Claude Code in `~/work/khadang` and types `/khadang-chat`.
-2. The skill (`~/.claude/skills/khadang-chat/SKILL.md`) loads its prompt. It reads CLAUDE.md, runs `khadang state`, and starts the conversation.
+1. Bahram opens Claude Code in `~/work/alfred` and types `/alfred-chat`.
+2. The skill (`~/.claude/skills/alfred-chat/SKILL.md`) loads its prompt. It reads CLAUDE.md, runs `alfred state`, and starts the conversation.
 3. Bahram says: *"I told the CTO I'd ship the Aptos arch doc by Saturday."*
-4. Claude maps that to: `khadang commit "Aptos arch doc" --to Amirreza --by saturday --stakes "CTO ask"`.
+4. Claude maps that to: `alfred commit "Aptos arch doc" --to Amirreza --by saturday --stakes "CTO ask"`.
 5. The CLI parses the date, finds the `Person` with name matching "Amirreza", creates a `Commitment` row.
-6. Claude re-runs `khadang state` and continues.
-7. Next morning, `khadang` shows the commitment under `AT RISK` if no task is scheduled to satisfy it within 48h.
+6. Claude re-runs `alfred state` and continues.
+7. Next morning, `alfred` shows the commitment under `AT RISK` if no task is scheduled to satisfy it within 48h.
 
 ## Tehran-time, Sat–Wed work week, baked in
 

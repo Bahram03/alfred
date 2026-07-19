@@ -2,7 +2,7 @@
 
 Design rule: the entire output must fit in ~25 lines so Bahram never scrolls.
 Anything verbose (full descriptions, goal bodies, stakes text) is truncated.
-Full detail is one CLI call away (`khadang tasks`, `khadang reviews`, etc.).
+Full detail is one CLI call away (`alfred tasks`, `alfred reviews`, etc.).
 """
 
 from datetime import datetime
@@ -56,7 +56,7 @@ def _header(console, b):
         f"{len(b['reviews'])} reviews · {len(b['waiting_on'])} waiting"
     )
     console.print(
-        f"[bold magenta]khadang[/bold magenta] · {now:%a %d %b · %H:%M}  "
+        f"[bold magenta]alfred[/bold magenta] · {now:%a %d %b · %H:%M}  "
         f"[dim]{tag}[/dim]  [dim]{counts}[/dim]"
     )
 

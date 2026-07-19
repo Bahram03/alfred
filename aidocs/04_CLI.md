@@ -1,51 +1,51 @@
 # 04 · CLI reference
 
-> Source: `khadang_cli.py`. Built with Typer. Launcher: `bin/khadang` (and `~/.local/bin/khadang` symlink).
+> Source: `alfred_cli.py`. Built with Typer. Launcher: `bin/alfred` (and `~/.local/bin/alfred` symlink).
 
-The CLI is the contract. The Claude Code skills depend on these argument names and outputs being stable. **If you rename a flag, also grep `~/.claude/skills/khadang-*` for usage.**
+The CLI is the contract. The Claude Code skills depend on these argument names and outputs being stable. **If you rename a flag, also grep `~/.claude/skills/alfred-*` for usage.**
 
 ## Commands by intent
 
 ### Conversational (uses Claude Code, no API key)
 
 ```
-khadang                            # default briefing
-khadang chat                       # spawn interactive Claude Code with /khadang-chat
-khadang tell <person> <message...> # draft a message via headless Claude Code
+alfred                            # default briefing
+alfred chat                       # spawn interactive Claude Code with /alfred-chat
+alfred tell <person> <message...> # draft a message via headless Claude Code
                                    #   --via email|teams|telegram|paste|auto
                                    #   --save-note/--no-note (default save)
                                    #   --save-draft  (Outlook draft, needs ms365)
-khadang ask <question...>          # answer a question from your current state
+alfred ask <question...>          # answer a question from your current state
 ```
 
 `tell` and `ask` shell out to `claude -p "<prompt>"` (Claude Code's headless mode), using Bahram's existing Claude Code subscription via the OAuth token in his keychain. No `ANTHROPIC_API_KEY` is needed. Round-trip is ~10–30s.
 
 The prompt includes:
 - The user's intent verbatim
-- A compact snapshot from `khadang state` (capped at 12KB)
+- A compact snapshot from `alfred state` (capped at 12KB)
 - Voice/style rules from `CONTEXT.md`
 - For `tell`: target person, role, channel auto-detected from `Person.channel`
 
-Drafts from `tell` are auto-saved as `Note` rows with tags `[draft, tell, <channel>]` so they can be recovered later via `khadang notes --tag draft`.
+Drafts from `tell` are auto-saved as `Note` rows with tags `[draft, tell, <channel>]` so they can be recovered later via `alfred notes --tag draft`.
 
-Set `KHADANG_CLAUDE_CMD` env var if the Claude Code binary isn't on PATH as `claude`.
+Set `ALFRED_CLAUDE_CMD` env var if the Claude Code binary isn't on PATH as `claude`.
 
 ### Briefing & introspection
 
 ```
-khadang                           # default = brief
-khadang brief                     # explicit
-khadang state [--out -|<path>]    # JSON dump of full state, defaults to stdout
-khadang ensure                    # materialize today/tomorrow occurrences + prep items
-khadang people                    # list active people
-khadang events                    # next 30 upcoming event occurrences
-khadang goals                     # active goals
+alfred                           # default = brief
+alfred brief                     # explicit
+alfred state [--out -|<path>]    # JSON dump of full state, defaults to stdout
+alfred ensure                    # materialize today/tomorrow occurrences + prep items
+alfred people                    # list active people
+alfred events                    # next 30 upcoming event occurrences
+alfred goals                     # active goals
 ```
 
 ### Adding/closing work
 
 ```
-khadang add "<title>"
+alfred add "<title>"
   --kind deep|review|admin|prep|followup|writing   (default: deep)
   --priority low|med|high|urgent                   (default: med)
   --est <minutes>                                  (default: 30)
@@ -55,11 +55,11 @@ khadang add "<title>"
   --for-commitment <commitment-id>
   --details "<text>"
 
-khadang done <task-id>                             # mark task done
-khadang tasks [--status open|today|all|done]
-khadang reschedule <task-id> --to <when>
+alfred done <task-id>                             # mark task done
+alfred tasks [--status open|today|all|done]
+alfred reschedule <task-id> --to <when>
 
-khadang plan                                       # interactive week-planner
+alfred plan                                       # interactive week-planner
   [--no-today]                                     # skip tasks already on today
   [--limit N]                                      # only walk first N tasks
 ```
@@ -80,78 +80,78 @@ totals + unscheduled count) prints at the end.
 ### Commitments (things you promised)
 
 ```
-khadang commit "<title>" --to <name>
+alfred commit "<title>" --to <name>
   [--by <when>] [--stakes "<text>"] [--source "<text>"] [--details "<text>"]
 
-khadang commitments                                # list open
-khadang deliver <commitment-id>                    # mark delivered
+alfred commitments                                # list open
+alfred deliver <commitment-id>                    # mark delivered
 ```
 
 ### Delegations (work you assigned)
 
 ```
-khadang delegate "<title>" --to <name>
+alfred delegate "<title>" --to <name>
   [--by <when>] [--check-every <days>]
   [--for-commitment <commitment-id>] [--details "<text>"]
 
-khadang delegations
-khadang check-in <delegation-id>
+alfred delegations
+alfred check-in <delegation-id>
   [--status in_progress|blocked|done] [--notes "<text>"]
 ```
 
 ### Reviews you owe
 
 ```
-khadang review-add "<title>" --by <author-name>
+alfred review-add "<title>" --by <author-name>
   [--url <url>] [--urgency low|med|high|urgent]
   [--est <minutes>] [--needed-by <when>]
 
-khadang reviews
-khadang review-done <review-id>
+alfred reviews
+alfred review-done <review-id>
 ```
 
 ### Meeting prep
 
 ```
-khadang prep-list                                  # all pending prep items
-khadang prep-done <prep-item-id>
+alfred prep-list                                  # all pending prep items
+alfred prep-done <prep-item-id>
 ```
 
 ### Notes / journal
 
 ```
-khadang note "<body>"
+alfred note "<body>"
   [--title "<text>"] [--about <name>] [--tag <t> --tag <t> ...]
 ```
 
 ### Goals
 
 ```
-khadang goal-add "<title>"
+alfred goal-add "<title>"
   [--horizon week|month|quarter|half|year|reputation] [--body "<text>"]
-khadang goal-edit <goal-id> [--title ...] [--body ...] [--horizon ...] [--archive]
+alfred goal-edit <goal-id> [--title ...] [--body ...] [--horizon ...] [--archive]
 ```
 
 ### Projects (Tabdeal-style E2E ownership)
 
 ```
-khadang project-add "<name>" --code <slug> --lead <person>
+alfred project-add "<name>" --code <slug> --lead <person>
   [--owner <person>] [--target <date>] [--started <date>] [--desc "<text>"]
 
-khadang projects [--status open|active|all|done]
-khadang project-edit <code> [--name ...] [--code ...] [--lead ...] [--owner ...]
+alfred projects [--status open|active|all|done]
+alfred project-edit <code> [--name ...] [--code ...] [--lead ...] [--owner ...]
                              [--status ...] [--target ...] [--desc ...]
-khadang project-done <code>
+alfred project-done <code>
 ```
 
 ### Milestones
 
 ```
-khadang milestone-add <project-code> "<name>" [--target <date>] [--seq <n>] [--desc "<text>"]
-khadang milestones [--project <code>] [--open|--all]
-khadang milestone-edit <ref> [--name ...] [--target ...] [--status ...]
+alfred milestone-add <project-code> "<name>" [--target <date>] [--seq <n>] [--desc "<text>"]
+alfred milestones [--project <code>] [--open|--all]
+alfred milestone-edit <ref> [--name ...] [--target ...] [--status ...]
                               [--seq <n>] [--desc ...]
-khadang milestone-done <ref>
+alfred milestone-done <ref>
 ```
 
 `<ref>` is either the numeric milestone id, or the shorthand `<project-code>/<sequence>` (e.g. `aptos/2`).
@@ -159,8 +159,8 @@ khadang milestone-done <ref>
 ### Labels
 
 ```
-khadang label-add <name> [--desc "<text>"] [--color cyan|red|yellow|...]
-khadang labels
+alfred label-add <name> [--desc "<text>"] [--color cyan|red|yellow|...]
+alfred labels
 ```
 
 Default labels seeded: `force`, `klo`, `learning`, `biz`, `infra`, `review`.
@@ -168,64 +168,64 @@ Default labels seeded: `force`, `klo`, `learning`, `biz`, `infra`, `review`.
 ### Editing existing entities (chat coverage)
 
 ```
-khadang task-edit <task-id>
+alfred task-edit <task-id>
   [--title ...] [--kind ...] [--priority ...] [--est <min>] [--status ...]
   [--when <date>] [--due <when>] [--milestone <ref>] [--details ...]
   [--add-label <name>] [--remove-label <name>]
 
-khadang commitment-edit <commitment-id>
+alfred commitment-edit <commitment-id>
   [--title ...] [--by <when>] [--stakes ...] [--source ...]
   [--milestone <ref>] [--details ...]
-khadang commitment-renegotiate <id> --new-by <date> [--notes "<text>"]   # visibly slip
-khadang commitment-drop <id> [--notes "..."]
+alfred commitment-renegotiate <id> --new-by <date> [--notes "<text>"]   # visibly slip
+alfred commitment-drop <id> [--notes "..."]
 
-khadang delegation-edit <id>
+alfred delegation-edit <id>
   [--title ...] [--by <when>] [--check-every <days>] [--milestone <ref>] [--details ...]
-khadang delegation-drop <id> [--notes "..."]
+alfred delegation-drop <id> [--notes "..."]
 
-khadang review-edit <id>
+alfred review-edit <id>
   [--title ...] [--url ...] [--urgency ...] [--est <min>] [--needed-by <when>] [--status ...]
-khadang review-decline <id> [--notes "..."]
+alfred review-decline <id> [--notes "..."]
 
-khadang note-edit <id> [--title ...] [--body ...] [--add-tag <t>] [--remove-tag <t>]
-khadang note-delete <id>
-khadang notes [--about <name>] [--tag <t>] [--limit <n>]
+alfred note-edit <id> [--title ...] [--body ...] [--add-tag <t>] [--remove-tag <t>]
+alfred note-delete <id>
+alfred notes [--about <name>] [--tag <t>] [--limit <n>]
 
-khadang person-add <name> [--role ...] [--squad ...] [--channel ...] [--notes ...]
-khadang person-edit <name-or-id> [--name ...] [--role ...] [--squad ...]
+alfred person-add <name> [--role ...] [--squad ...] [--channel ...] [--notes ...]
+alfred person-edit <name-or-id> [--name ...] [--role ...] [--squad ...]
                                   [--channel ...] [--notes ...] [--inactive]
 ```
 
 ### Ad-hoc events / recurring events / prep rules
 
 ```
-khadang occurrence-add "<title>" --at <when> [--duration <min>] [--attendee <name>] [--notes ...]
-khadang event-add "<name>" --weekdays sat,sun,mon --at HH:MM [--duration <min>] [--importance 1-5] [--desc ...]
-khadang event-edit <id> [--name ...] [--weekdays ...] [--at HH:MM] [--duration ...] [--importance ...] [--inactive]
-khadang prep-rule-add <event-id-or-name> "<title>" --before <minutes> [--blocking|--non-blocking] [--desc ...]
+alfred occurrence-add "<title>" --at <when> [--duration <min>] [--attendee <name>] [--notes ...]
+alfred event-add "<name>" --weekdays sat,sun,mon --at HH:MM [--duration <min>] [--importance 1-5] [--desc ...]
+alfred event-edit <id> [--name ...] [--weekdays ...] [--at HH:MM] [--duration ...] [--importance ...] [--inactive]
+alfred prep-rule-add <event-id-or-name> "<title>" --before <minutes> [--blocking|--non-blocking] [--desc ...]
 ```
 
 ### Google Drive integration
 
 ```
-khadang gdrive-auth                                         # one-time OAuth consent
-khadang gdrive-find "<query>" [--limit <n>]                 # search by filename
-khadang gdrive-doc <document-id>                            # print plain text
-khadang report-yesterday [--blockers "x,y"] [--mrs "url1,url2"] [--today-plan "..."]
+alfred gdrive-auth                                         # one-time OAuth consent
+alfred gdrive-find "<query>" [--limit <n>]                 # search by filename
+alfred gdrive-doc <document-id>                            # print plain text
+alfred report-yesterday [--blockers "x,y"] [--mrs "url1,url2"] [--today-plan "..."]
 ```
 
-Setup: `~/.config/khadang/google_oauth_client.json` (downloaded from Google Cloud Console) and `~/.config/khadang/google_daily_report.json` (sheet id + tab name).
+Setup: `~/.config/alfred/google_oauth_client.json` (downloaded from Google Cloud Console) and `~/.config/alfred/google_daily_report.json` (sheet id + tab name).
 
 ### Microsoft 365 (Outlook + Calendar) integration
 
 ```
-khadang ms365-auth                                          # device-code flow
-khadang inbox [--top <n>] [--unread] [--from <email>]
-khadang draft-email "<to,addresses>" --subject "..." --body "..." [--cc "..."]
-khadang calendar-sync [--days <n>]                          # upsert events as EventOccurrence
+alfred ms365-auth                                          # device-code flow
+alfred inbox [--top <n>] [--unread] [--from <email>]
+alfred draft-email "<to,addresses>" --subject "..." --body "..." [--cc "..."]
+alfred calendar-sync [--days <n>]                          # upsert events as EventOccurrence
 ```
 
-Setup: `~/.config/khadang/ms365_oauth.json` with `client_id` and `tenant_id` from an Entra app registration.
+Setup: `~/.config/alfred/ms365_oauth.json` with `client_id` and `tenant_id` from an Entra app registration.
 
 ## Time arguments
 
@@ -242,7 +242,7 @@ Setup: `~/.config/khadang/ms365_oauth.json` with `client_id` and `tenant_id` fro
 | `2026-06-15`, `2026-06-15 14:30` | Explicit |
 | Anything else | Falls through to `dateutil.parser.parse()` |
 
-Parsed via `_parse_when()` / `_parse_date()` in `khadang_cli.py`. If you add a new date keyword, put it there.
+Parsed via `_parse_when()` / `_parse_date()` in `alfred_cli.py`. If you add a new date keyword, put it there.
 
 ## Person matching
 
@@ -266,11 +266,11 @@ Ambiguous match → CLI raises `Typer.BadParameter`. No fuzzy fallback; be expli
 
 ## Exit codes
 
-Typer returns 0 on success, 2 on Typer-validation error, non-zero on Python exception. Currently no custom exit codes — Bahram doesn't pipe khadang into shell logic. If you add `khadang assert-clean` for a CI-like check, use exit codes deliberately (0=clean, 1=at-risk, 2=do-now items).
+Typer returns 0 on success, 2 on Typer-validation error, non-zero on Python exception. Currently no custom exit codes — Bahram doesn't pipe alfred into shell logic. If you add `alfred assert-clean` for a CI-like check, use exit codes deliberately (0=clean, 1=at-risk, 2=do-now items).
 
 ## Adding a new CLI command
 
-1. Open `khadang_cli.py`.
+1. Open `alfred_cli.py`.
 2. Add a `@app.command()` function. Use `typer.Argument(...)` for positional, `typer.Option(...)` for flags. Type-hint everything.
 3. If the command needs to find a `Person`, call the local `_find_person(query)` helper.
 4. If the command takes a date/datetime, use `_parse_when(value)` / `_parse_date(value)`.

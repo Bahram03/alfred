@@ -2,7 +2,7 @@
 
 One-time setup:
   1. Register an app at https://entra.microsoft.com → App registrations → New.
-     - Name it "khadang" (or anything).
+     - Name it "alfred" (or anything).
      - Supported account types: "Accounts in this org directory only" if Tabdeal
        requires single-tenant; otherwise pick what your IT allows.
      - Redirect URI: leave blank for device-code flow.
@@ -11,14 +11,14 @@ One-time setup:
      User.Read. Grant admin consent if your tenant requires it.
   3. Under Authentication: enable "Allow public client flows" (device-code).
   4. Copy the Application (client) ID and Directory (tenant) ID. Save them in
-     ~/.config/khadang/ms365_oauth.json:
+     ~/.config/alfred/ms365_oauth.json:
      {"client_id": "...", "tenant_id": "...common-or-tenant-guid..."}
-  5. Run `khadang ms365-auth`. It prints a device code; visit
+  5. Run `alfred ms365-auth`. It prints a device code; visit
      https://microsoft.com/devicelogin, paste the code, sign in with the
-     Tabdeal account. Token saved to ~/.config/khadang/ms365_token.json.
+     Tabdeal account. Token saved to ~/.config/alfred/ms365_token.json.
 
 Note: Tabdeal IT may block third-party app registrations. If so, ask InfoSec
-to whitelist khadang or use an org-approved client_id.
+to whitelist alfred or use an org-approved client_id.
 """
 
 import json
@@ -27,7 +27,7 @@ from typing import Any
 
 import requests
 
-from . import KHADANG_CONFIG_DIR, IntegrationNotConfigured
+from . import ALFRED_CONFIG_DIR, IntegrationNotConfigured
 
 
 GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
@@ -36,8 +36,8 @@ DEFAULT_SCOPES = [
     'Calendars.Read',
     'User.Read',
 ]
-CLIENT_CONFIG_PATH = KHADANG_CONFIG_DIR / 'ms365_oauth.json'
-TOKEN_CACHE_PATH = KHADANG_CONFIG_DIR / 'ms365_token.json'
+CLIENT_CONFIG_PATH = ALFRED_CONFIG_DIR / 'ms365_oauth.json'
+TOKEN_CACHE_PATH = ALFRED_CONFIG_DIR / 'ms365_token.json'
 
 
 def _load_client_config() -> dict:
@@ -83,7 +83,7 @@ def authenticate_device_code() -> None:
     if 'access_token' not in result:
         raise IntegrationNotConfigured(
             f"Auth failed: {result.get('error_description', result)}",
-            setup_hint="Try `khadang ms365-auth` again.",
+            setup_hint="Try `alfred ms365-auth` again.",
         )
 
 
@@ -93,14 +93,14 @@ def _access_token() -> str:
     if not accounts:
         raise IntegrationNotConfigured(
             "No MS365 account signed in.",
-            setup_hint="Run `khadang ms365-auth` first.",
+            setup_hint="Run `alfred ms365-auth` first.",
         )
     result = app.acquire_token_silent(DEFAULT_SCOPES, account=accounts[0])
     _save_cache(cache)
     if not result or 'access_token' not in result:
         raise IntegrationNotConfigured(
             "MS365 token expired and refresh failed.",
-            setup_hint="Run `khadang ms365-auth` to re-authenticate.",
+            setup_hint="Run `alfred ms365-auth` to re-authenticate.",
         )
     return result['access_token']
 

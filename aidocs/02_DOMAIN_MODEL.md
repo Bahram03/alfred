@@ -148,7 +148,7 @@ Bahram's vision/OKR-like layer. The seed creates one `Goal(horizon='reputation')
 
 - `EventOccurrence` is one concrete instance: "the architecture meeting at 11:00 on 2026-06-13".
 - `PrepItem` is one prep checklist row for that occurrence, materialized from a `PrepRule`.
-- **`scheduler.ensure_today_and_tomorrow()`** is the gardener. It runs every time `khadang state` or `khadang brief` is called. It's idempotent: `get_or_create` on `(recurring, start_at)` and `(occurrence, rule)`.
+- **`scheduler.ensure_today_and_tomorrow()`** is the gardener. It runs every time `alfred state` or `alfred brief` is called. It's idempotent: `get_or_create` on `(recurring, start_at)` and `(occurrence, rule)`.
 - Ad-hoc (non-recurring) occurrences are allowed: just create an `EventOccurrence` with `recurring=None`. The scheduler ignores them — they're "carved in stone" by whoever created them.
 
 ### Commitment
@@ -164,7 +164,7 @@ What Bahram promised someone. The most reputation-sensitive entity.
 Work Bahram asked someone else to do. The mirror of Commitment.
 
 - `check_in_every_days` defaults to 2. `needs_check_in()` returns True when days-since-last-check-in exceeds the cadence.
-- `last_check_in_at` is updated via `khadang check-in <id>`. The briefing's WAITING ON section shows only delegations where `needs_check_in()` is True.
+- `last_check_in_at` is updated via `alfred check-in <id>`. The briefing's WAITING ON section shows only delegations where `needs_check_in()` is True.
 - `related_commitment`: if Bahram delegated to fulfill his own commitment, link them. Then briefing can warn: "your commitment to CTO depends on Amin's delegation, which is now 3d past check-in."
 
 ### ReviewRequest
@@ -196,7 +196,7 @@ Free-form journal. The escape hatch for everything that doesn't fit the model: m
 2. **`EventOccurrence` is unique on `(recurring, start_at)`.** The scheduler uses `get_or_create` on this. Adding a row that violates uniqueness from outside (admin?) will cause the scheduler to silently skip the prep-item materialization.
 3. **`PrepItem.due_at` must be ≤ `occurrence.start_at`.** Not enforced by the DB; enforced by `scheduler._ensure_prep_items_for`. If you write a new prep generator, preserve this.
 4. **Tehran timezone for all stored datetimes.** Django stores in UTC; the CLI parses input as local-tz; the renderer converts back to local for display. Don't introduce a code path that bypasses `timezone.make_aware`.
-5. **Workdays from `settings.KHADANG_WORK_WEEK` only.** Never hardcode `weekday() < 5` (that's a US/EU work week).
+5. **Workdays from `settings.ALFRED_WORK_WEEK` only.** Never hardcode `weekday() < 5` (that's a US/EU work week).
 
 ## When the model needs to change
 
@@ -207,4 +207,4 @@ Free-form journal. The escape hatch for everything that doesn't fit the model: m
 
 ## Tests
 
-There are no tests yet. This is intentional for v1 — the cost of changing things is low (Bahram is the only user), and the briefing output is its own smoke test. When khadang grows enough that a regression in the briefing would actually cost something, add tests starting with `core/services/briefing.py::build_briefing` (snapshot the dict for a fixed-time fixture).
+There are no tests yet. This is intentional for v1 — the cost of changing things is low (Bahram is the only user), and the briefing output is its own smoke test. When alfred grows enough that a regression in the briefing would actually cost something, add tests starting with `core/services/briefing.py::build_briefing` (snapshot the dict for a fixed-time fixture).
