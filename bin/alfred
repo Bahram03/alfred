@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+ALFRED_CONFIG="${ALFRED_CONFIG:-${ALFRED_CONFIG_DIR:-$HOME/.config/alfred}/env}"
+if [[ -r "$ALFRED_CONFIG" ]]; then
+    # shellcheck source=/dev/null
+    source "$ALFRED_CONFIG"
+fi
 ALFRED_HOME="${ALFRED_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 PYTHON="${ALFRED_PYTHON:-$ALFRED_HOME/.venv/bin/python}"
 if [[ ! -x "$PYTHON" ]]; then

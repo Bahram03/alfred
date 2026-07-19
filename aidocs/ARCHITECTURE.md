@@ -30,6 +30,14 @@ The CLI is the behavioral boundary. Agents inspect `alfred state`, reason, and c
 | `AGENTS.md` | Shared strategist and accountability contract |
 | `.agents/skills/` | Portable focused procedures for planning and second-brain work |
 | `opencode.json` | OpenCode instruction, skill, and second-brain reference wiring |
+| `bin/setup` | Idempotent Postgres upgrade or fresh SQLite bootstrap |
+
+## Local Configuration
+
+`bin/setup` writes `~/.config/alfred/env`; `bin/alfred` sources it before
+starting Django. This keeps the laptop on Postgres while another machine can
+use SQLite without code changes. `ALFRED_CONFIG_DIR` and `ALFRED_BIN_DIR` make
+setup testable without touching the user's real configuration or PATH.
 
 ## Agent Selection
 

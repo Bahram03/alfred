@@ -10,20 +10,53 @@ Alfred is Bahram's terminal-native strategist, daily planner, accountability loo
 4. Report `done`, `working`, `blocked`, or `slipped`. Replan when reality changes.
 5. Capture durable decisions and lessons into the second brain; compile raw sources into the wiki.
 
-## Quick Start
+## Install or Upgrade
+
+Alfred has no separate build step. The setup script creates the virtualenv,
+installs Python dependencies, configures the database, runs migrations and seed,
+syncs pending second-brain captures, and installs the `alfred` launcher.
+
+On your laptop, preserve and upgrade the existing Postgres data:
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python manage.py migrate
-.venv/bin/python manage.py seed
+git pull
+./bin/setup --postgres --agent claude
+alfred doctor
+```
 
-./bin/alfred goal-add "Ship wallet reliability" --horizon quarter --weight 5
-./bin/alfred project-add "Wallet reliability" --code wallet --goal 2 --target 2026-08-15
-./bin/alfred milestone-add wallet "Retry design approved" --target tomorrow
-./bin/alfred add "Write retry design" --priority high --impact high --est 90 --milestone wallet/1 --due tomorrow
-./bin/alfred plan-day --capacity 300
-./bin/alfred
+On an OpenCode/Codex machine without Postgres, create a local SQLite database:
+
+```bash
+git pull
+./bin/setup --sqlite --agent opencode  # or: --agent codex
+alfred doctor
+```
+
+The two machines have separate operational task/plan databases. Both can use
+the same `~/second-brain` directory when that directory is available on each
+machine. Setup never converts an existing Postgres install to SQLite unless you
+explicitly pass `--sqlite`.
+
+If `alfred` is not found after setup, add this once to your shell profile and
+open a new terminal:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Configuration is stored at `~/.config/alfred/env`. Rerun setup after pulling
+dependency or migration changes; it is safe and idempotent.
+
+## First Plan
+
+```bash
+
+alfred goal-add "Ship wallet reliability" --horizon quarter --weight 5
+alfred project-add "Wallet reliability" --code wallet --goal 2 --target 2026-08-15
+alfred milestone-add wallet "Retry design approved" --target tomorrow
+alfred add "Write retry design" --priority high --impact high --est 90 --milestone wallet/1 --due tomorrow
+alfred plan-day --capacity 300
+alfred
 ```
 
 The launcher discovers the repository from its own location. Override Python with `ALFRED_PYTHON` or the repository with `ALFRED_HOME` only when needed.
@@ -45,15 +78,31 @@ Every plan item has an end-time check-in. When one is overdue:
 
 ## Agents
 
-```bash
-./bin/alfred chat --agent claude
-./bin/alfred chat --agent codex
-./bin/alfred chat --agent opencode
-./bin/alfred chat                 # auto: ALFRED_AGENT, then OpenCode, Codex, Claude
+From any directory, let Alfred open the configured agent with its strategist
+contract and current state:
 
-./bin/alfred ask what is threatening the wallet milestone --agent codex
-./bin/alfred tell Mohsen wallet retry design will slip one day --agent claude
+```bash
+alfred chat --agent claude
+alfred chat --agent codex
+alfred chat --agent opencode
+alfred chat                 # uses the agent selected during setup
+
+alfred ask what is threatening the wallet milestone --agent codex
+alfred tell Mohsen wallet retry design will slip one day --agent claude
 ```
+
+You can also open an agent directly in the repository; `AGENTS.md`,
+`CLAUDE.md`, and `opencode.json` load the same behavior:
+
+```bash
+cd ~/alfred
+opencode                  # OpenCode
+codex                     # Codex
+claude                    # Claude Code
+```
+
+After pulling changes to `opencode.json` or `.agents/skills/`, quit and restart
+OpenCode because it loads project configuration only at startup.
 
 The shared behavior contract is `AGENTS.md`. `CLAUDE.md` points Claude Code to it, Codex reads it directly, and `opencode.json` loads it while exposing `~/second-brain` as a reference. Portable project skills live under `.agents/skills/`.
 
@@ -87,7 +136,8 @@ ALFRED_DB_HOST=
 ALFRED_DB_PORT=5432
 ```
 
-For isolated development and tests, set `ALFRED_SQLITE=1` and optionally `ALFRED_DB_NAME`.
+`./bin/setup --sqlite` persists these values automatically. For temporary test
+runs, set `ALFRED_SQLITE=1` and optionally `ALFRED_DB_NAME` directly.
 
 ## Engineering
 

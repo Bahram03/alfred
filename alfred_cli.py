@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -21,6 +22,9 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'alfred_project.settings')
 django.setup()
 
 from django.utils import timezone  # noqa: E402
+from django.conf import settings  # noqa: E402
+from django.db import connection  # noqa: E402
+from django.db.migrations.executor import MigrationExecutor  # noqa: E402
 
 from core.models import DailyPlan, Goal, Label, Milestone, PlanItem, Project, Task  # noqa: E402
 from core.services.agents import exec_interactive, resolve_agent, run_oneshot  # noqa: E402
@@ -162,6 +166,12 @@ def _agent_response(prompt: str, agent: str) -> str:
         raise typer.Exit(1) from exc
 
 
+def _doctor_line(ok: bool, label: str, detail: str) -> None:
+    color = 'green' if ok else 'red'
+    marker = 'ok' if ok else 'fail'
+    console.print(f"[{color}]{marker:>4}[/{color}] {label}: {detail}")
+
+
 @app.callback(invoke_without_command=True)
 def main(ctx: typer.Context):
     if ctx.invoked_subcommand is None:
@@ -172,6 +182,54 @@ def main(ctx: typer.Context):
 def brief():
     """Show today's plan, required updates, and strategic risks."""
     render_briefing(console)
+
+
+@app.command()
+def doctor():
+    """Verify Alfred's database, migrations, second brain, launcher, and agents."""
+    failures = 0
+    config_path = Path(
+        os.environ.get(
+            'ALFRED_CONFIG',
+            Path(os.environ.get('ALFRED_CONFIG_DIR', '~/.config/alfred')).expanduser() / 'env',
+        )
+    ).expanduser()
+    _doctor_line(config_path.is_file(), 'config', str(config_path))
+
+    try:
+        connection.ensure_connection()
+        database_name = connection.settings_dict['NAME']
+        _doctor_line(True, 'database', f"{connection.vendor} {database_name}")
+    except Exception as exc:
+        failures += 1
+        _doctor_line(False, 'database', str(exc).splitlines()[0])
+
+    if not failures:
+        executor = MigrationExecutor(connection)
+        pending = executor.migration_plan(executor.loader.graph.leaf_nodes())
+        migrations_ok = not pending
+        failures += int(not migrations_ok)
+        detail = 'up to date' if migrations_ok else f"{len(pending)} migration(s) pending"
+        _doctor_line(migrations_ok, 'migrations', detail)
+
+    brain = settings.ALFRED_SECOND_BRAIN
+    brain_ok = (brain / 'raw').is_dir() and (brain / 'wiki' / 'index.md').is_file()
+    failures += int(not brain_ok)
+    _doctor_line(brain_ok, 'second brain', str(brain))
+
+    available_agents = [name for name in ('claude', 'codex', 'opencode') if shutil.which(name)]
+    agents_ok = bool(available_agents)
+    failures += int(not agents_ok)
+    _doctor_line(agents_ok, 'agents', ', '.join(available_agents) or 'none found')
+
+    installed_launcher = Path(
+        os.environ.get('ALFRED_BIN_DIR', '~/.local/bin')
+    ).expanduser() / 'alfred'
+    launcher = shutil.which('alfred') or (str(installed_launcher) if installed_launcher.exists() else None)
+    _doctor_line(bool(launcher), 'launcher', launcher or 'use ./bin/alfred or rerun setup')
+
+    if failures:
+        raise typer.Exit(1)
 
 
 @app.command()
